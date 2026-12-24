@@ -685,6 +685,15 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
         const second = createMockHarness({ ...options, branchEntries: [{ type: "custom", ...entry }] });
         second.emit("session_start", {});
         assert.deepEqual(second.emit("context", { messages }), sent);
+        assert.deepEqual(second.notifications.filter((n) => n.level === "warning"), []);
+
+        // The default engine must not take v2 entries for damaged checkpoints.
+        await withEnv({ VCTX_ENGINE: undefined }, async () => {
+          const back = createMockHarness({ ...options, branchEntries: [{ type: "custom", ...entry }] });
+          back.emit("session_start", {});
+          assert.deepEqual(back.notifications.filter((n) => n.level === "warning"), []);
+        });
+
         second.setBranchEntries([]);
         second.emit("session_tree", {});
         second.emit("context", { messages: messages.slice(0, 5) });

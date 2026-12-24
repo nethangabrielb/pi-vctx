@@ -48,6 +48,7 @@ src/
     ├── gate.ts       # API break-even gate + local fixed-KV high-water gate + token estimator
     ├── meter.ts      # Own-cache LCP accounting + per-turn JSONL telemetry
     ├── engine.ts     # VirtualContextEngine (monotonic foldedMap, pinning, checkpoints)
+    ├── checkpoint-log.ts # Saves engine state as one full checkpoint plus changes
     └── index.ts      # Standalone core barrel export
 bench/
 ├── BENCHMARK.md      # Compiled Tier 1 & Tier 2 multi-model benchmark results

@@ -1,3 +1,4 @@
+import { isFullCheckpoint } from "./checkpoint-log.ts";
 import {
   DEFAULT_ENGINE_SETTINGS,
   estimateMessageTokens,
@@ -183,27 +184,6 @@ function extractToolCallInputsFromMessages(
     }
   }
   return map;
-}
-
-function isCheckpointObject(value: unknown): value is EngineCheckpoint {
-  if (value === null || typeof value !== "object") {
-    return false;
-  }
-  const obj = value as Record<string, unknown>;
-  return (
-    obj.version === 1 &&
-    typeof obj.sessionId === "string" &&
-    typeof obj.nextRefSeq === "number" &&
-    Number.isFinite(obj.nextRefSeq) &&
-    obj.foldedMap !== null &&
-    typeof obj.foldedMap === "object" &&
-    Array.isArray(obj.pinnedArtifacts) &&
-    obj.refs !== null &&
-    typeof obj.refs === "object" &&
-    obj.toolCallToRef !== null &&
-    typeof obj.toolCallToRef === "object" &&
-    Array.isArray(obj.manifest)
-  );
 }
 
 export class VirtualContextEngine implements ContextEngine {
@@ -572,7 +552,7 @@ export class VirtualContextEngine implements ContextEngine {
     const diskFloor = this.store.getMaxRefSeq() + 1;
     let latest: EngineCheckpoint | undefined;
     for (const entry of entries) {
-      if (isCheckpointObject(entry) && entry.sessionId === this.config.sessionId) {
+      if (isFullCheckpoint(entry) && entry.sessionId === this.config.sessionId) {
         latest = entry;
       }
     }

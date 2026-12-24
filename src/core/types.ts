@@ -108,6 +108,26 @@ export interface EngineCheckpoint extends FoldedState {
   tokensSavedTotal: number;
 }
 
+/** What changed since the checkpoint entry `base`. Maps and lists hold only new or changed items. */
+export interface CheckpointDelta {
+  version: 1;
+  /** Tells a change from a full checkpoint. The version is that of the engine, and 2 is the generational one. */
+  kind: "delta";
+  id: string;
+  base: string;
+  sessionId: string;
+  nextRefSeq: number;
+  flushCount: number;
+  faultCount: number;
+  tokensSavedTotal: number;
+  foldedMap?: Record<string, string>;
+  refs?: Record<string, RefRecord>;
+  toolCallToRef?: Record<string, string>;
+  manifest?: ManifestEntry[];
+  pinned?: string[];
+  unpinned?: string[];
+}
+
 export interface RuntimeContextInfo {
   contextWindow: number;
   provider?: string;
