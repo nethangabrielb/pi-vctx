@@ -6,7 +6,10 @@
  * them (assistant output) and from a calibrated density elsewhere. Only counts are printed,
  * never session text.
  *
- *   node bench/omp-replay.ts [--sessions DIR] [--min-requests N] [--fault 0.28] [--per-session]
+ * It also totals what no context engine can fix (see `habits`). To judge a harness change, compare
+ * the days before it with `--since` the day it landed.
+ *
+ *   node bench/omp-replay.ts [--sessions DIR] [--since YYYY-MM-DD] [--min-requests N] [--fault 0.28] [--per-session]
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -40,7 +43,7 @@ interface Request {
   coldCached?: number;
   billed: number;
 }
-interface Session { name: string; system: number; messages: Message[]; requests: Request[]; shipped: "v1" | "native" }
+interface Session { name: string; system: number; messages: Message[]; requests: Request[]; shipped: "v1" | "v2" | "native" }
 
 export interface Projector {
   project(messages: Message[], runtime: RuntimeContextInfo): { messages: readonly VctxMessageLike[]; folded: number };
@@ -73,7 +76,7 @@ function load(file: string, root: string): Session | undefined {
     let entry: any;
     try { entry = JSON.parse(line); } catch { continue; }
     if (entry.type === "compaction") reset = true;
-    else if (entry.type === "custom" && entry.customType === "vctx-checkpoint") { reset = true; shipped = "v1"; }
+    else if (entry.type === "custom" && entry.customType === "vctx-checkpoint") { reset = true; shipped = entry.data?.version === 2 ? "v2" : "v1"; }
     else if (entry.type === "custom_message") {
       messages.push({ role: "custom", content: entry.content, timestamp: Date.parse(entry.timestamp) });
     } else if (entry.type === "message") {
@@ -163,6 +166,37 @@ const configFor = (session: Session, root: string) => ({ sessionId: session.name
 const v1 = (session: Session, root: string) => projector(new VirtualContextEngine(configFor(session, root)));
 const v2 = (session: Session, root: string) => projector(new GenerationalEngine(configFor(session, root), describeOmpCall));
 
+/** Spend that comes from how OMP is used, not from context size. Rows can overlap: a todo call can also be priority. */
+function habits(files: string[]): void {
+  let total = 0, priority = 0, priorityCalls = 0, solo = 0, soloCalls = 0, batched = 0, side = 0;
+  const purposes = new Map<string, number>();
+  for (const file of files) for (const line of readFileSync(file, "utf8").split("\n")) {
+    if (!line) continue;
+    let entry: any;
+    try { entry = JSON.parse(line); } catch { continue; }
+    if (entry.type === "model_usage") {
+      const cost = entry.usage?.cost?.total ?? 0;
+      total += cost; side += cost;
+      purposes.set(entry.purpose, (purposes.get(entry.purpose) ?? 0) + cost);
+    }
+    if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+    const { usage, content, model, serviceTier } = entry.message;
+    const cost = usage?.cost?.total ?? 0;
+    total += cost;
+    // OMP meters priority at twice the default tier for GPT models.
+    if (serviceTier === "priority" && model?.startsWith("gpt-")) { priority += cost / 2; priorityCalls++; }
+    const calls = (content as Array<any>).filter((b) => b.type === "toolCall");
+    // The todo text itself is needed either way; the extra round trip is not.
+    if (calls.length === 1 && calls[0].name === "todo") { solo += cost - (usage?.cost?.output ?? 0); soloCalls++; }
+    else if (calls.some((b) => b.name === "todo" || /\btool\.todo\(/.test(b.arguments?.code ?? ""))) batched++;
+  }
+  const row = (name: string, cost: number, note: string) => console.log(`${name.padEnd(24)} $${cost.toFixed(2).padStart(7)}  ${(total ? cost / total * 100 : 0).toFixed(1).padStart(5)}%  ${note}`);
+  console.log(`\nHabits: ${files.length} transcripts, $${total.toFixed(2)} metered in all\n`);
+  row("priority tier premium", priority, `${priorityCalls} calls`);
+  row("todo-only round trips", solo, `${soloCalls} of ${soloCalls + batched} todo updates`);
+  row("side requests", side, [...purposes].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, cost]) => `${name} $${cost.toFixed(2)}`).join(", "));
+}
+
 function option(name: string, fallback: string): string {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] ?? fallback : fallback;
@@ -172,8 +206,14 @@ function main(): void {
   const root = option("sessions", path.join(homedir(), ".omp/agent/sessions"));
   const minRequests = Number(option("min-requests", "20"));
   const fault = Number(option("fault", "0.28"));
-  const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith(".jsonl")).map((f) => path.join(root, f));
+  // Session files, and the folders their subagents write to, start with the session's UTC start time.
+  const since = option("since", "");
+  const files = (readdirSync(root, { recursive: true }) as string[])
+    .filter((f) => f.endsWith(".jsonl") && path.basename(f) !== "changes.jsonl" && (/\d{4}-\d\d-\d\d(?=T)/.exec(f)?.[0] ?? "") >= since)
+    .map((f) => path.join(root, f));
+  habits(files);
   const sessions = files.sort((a, b) => statSync(b).size - statSync(a).size).map((f) => load(f, root)).filter((s) => s !== undefined && s.requests.length >= minRequests) as Session[];
+  if (sessions.length === 0) return console.log(`\nNo session here has ${minRequests} metered GPT requests yet, so there is nothing to replay.`);
   const temp = mkdtempSync(path.join(tmpdir(), "vctx-omp-replay-"));
   const WINDOW = 231_500; // OMP's resolved threshold for the 272k model
   const arms: Array<{ name: string; window: number; fault: number; make?: (s: Session, dir: string) => Projector }> = [
@@ -188,8 +228,8 @@ function main(): void {
     let actual = 0, predicted = 0;
     sessions.forEach((s, i) => {
       const billed = s.requests.reduce((n, r) => n + r.billed, 0);
-      // The refetch bill is hypothetical, so score v1 against reality without it.
-      const own = s.shipped === "v1" ? replay(s, WINDOW, 0, v1(s, path.join(temp, "check"))).cost : results[0]![i]!.cost;
+      // The refetch bill is hypothetical, so score vctx against reality without it.
+      const own = s.shipped === "native" ? results[0]![i]!.cost : replay(s, WINDOW, 0, (s.shipped === "v2" ? v2 : v1)(s, path.join(temp, "check"))).cost;
       actual += billed; predicted += own;
       if (process.argv.includes("--per-session")) console.log(`${String(s.requests.length).padStart(4)} req  shipped=${s.shipped.padEnd(6)} billed $${billed.toFixed(2).padStart(6)}  replay $${own.toFixed(2).padStart(6)} (${((own / billed - 1) * 100).toFixed(1)}%)  ${arms.map((a, k) => `${a.name} $${results[k]![i]!.cost.toFixed(2)}`).join(" | ")}`);
     });
