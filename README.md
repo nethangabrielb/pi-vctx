@@ -14,11 +14,11 @@ Cache-safe Virtual Context Engine for `@earendil-works/pi-coding-agent` with a s
 
 - **Zero-config model adaptation:** Automatically derives effective context budget (`model.contextWindow - compaction.reserveTokens`), cache pricing (`c` and `w` from `model.cost`), adaptive batch size (`35%` of effective window, `[4k, 20k]`), token-bounded hot window (`max 8 turns` / `30%` of window, narrowing to `15%` with `min 2 turns` on forced ceiling/local flushes), and empirical `charsPerToken` density from live provider usage.
 
-- **Lossless on-demand paging & fault pinning:** Eligible cold tool outputs are written lazily at fold time (post-redaction, never errors or hot/pinned payloads) with atomic `O_EXCL` `0o600` files inside `0o700` symlink-checked `.pi/vctx/<sessionId>/refs/` directories. Calling `read_ref(id)` (bounded per call with line pagination) or re-reading a paged-out file returns content at the conversation tail without mutating historical turns, and pins that `artifactKey` so active working sets never thrash.
+- **Lossless on-demand paging & fault pinning:** Eligible cold tool outputs are written lazily at fold time (post-redaction, never errors or hot/pinned payloads) with atomic `O_EXCL` `0o600` files inside `0o700` symlink-checked `<storageRoot>/<sessionId>/refs/` directories (defaulting to `~/.pi/agent/vctx`, or `$PI_CODING_AGENT_DIR/vctx`). Calling `read_ref(id)` (bounded per call with line pagination) or re-reading a paged-out file returns content at the conversation tail without mutating historical turns, and pins that `artifactKey` so active working sets never thrash. When `read_ref` is not in Pi's active tools (for example in a restricted subagent), folding is skipped so the model is never left with unreadable handles.
 
 - **Turn-1 tool-boundary hygiene (HSA):** Converts silent empty outputs (`""`, `[]`, `{}`) from non-error search/lookup tools into explicit `EMPTY_RESULT` envelopes so short runs benefit immediately.
 
-- **Live cache telemetry:** Each assistant response with positive prompt usage adds a `source: "provider"` row to `.pi/vctx/<sessionId>/metrics.jsonl`. Prompt tokens are uncached input plus cache reads and writes. The hit rate is cache reads divided by prompt tokens. Older rows without a source estimate prefix overlap instead; do not mix the two. Offline replay still uses own-cache LCP.
+- **Live cache telemetry:** Each assistant response with positive prompt usage adds a `source: "provider"` row to `<storageRoot>/<sessionId>/metrics.jsonl`. Prompt tokens are uncached input plus cache reads and writes. The hit rate is cache reads divided by prompt tokens. Older rows without a source estimate prefix overlap instead; do not mix the two. Offline replay still uses own-cache LCP.
 
 ---
 
@@ -75,7 +75,8 @@ bench/
 | `VCTX_ENGINE` | `1` | Set to `2` for the experimental engine, which archives whole old turns into append-only capsules instead of folding tool results. It has no pins. |
 | `VCTX_MODE` | `auto` | Gate mode: `auto`, `api`, or `local` |
 | `VCTX_READ_REF_MAX_BYTES` | `32768` | Maximum UTF-8 bytes returned per `read_ref` call before paginating (`0` disables cap) |
-| `VCTX_RETENTION_DAYS` | `7` | On `session_start`, remove session directories under `.pi/vctx/` older than this that hold no archived output (`0` disables). Archived output is always kept so old sessions can resume; delete a session's directory yourself to free the space. |
+| `VCTX_STORAGE_ROOT` | `$PI_CODING_AGENT_DIR/vctx` (default `~/.pi/agent/vctx`; OMP defaults to its own agent dir) | Dedicated root directory for archived refs and metrics (`pi-vctx` enforces `0700` dirs and `0600` files). Existing sessions under `<cwd>/.pi/vctx/<sessionId>` resume automatically when no new store exists. Set `VCTX_STORAGE_ROOT=.pi/vctx` for project-local storage (and add `.pi/` to `.gitignore`). |
+| `VCTX_RETENTION_DAYS` | `7` | On `session_start`, remove session directories under `VCTX_STORAGE_ROOT` older than this that hold no archived output (`0` disables). Archived output is always kept so old sessions can resume; delete a session's directory yourself to free the space. |
 | `VCTX_HSA_EMPTY_WRAP` | `true` | Wrap silent empty non-error search results in explicit `EMPTY_RESULT` envelopes (`0`/`false` disables) |
 | `VCTX_INTERCEPT_COMPACT` | `true` | Intercept auto-compaction via `session_before_compact` (`0`/`false` disables) |
 
@@ -146,7 +147,7 @@ When too little can be archived, `pi-vctx` lets Pi's built-in compaction run and
 
 ## Linking in Pi
 
-To work from a checkout instead, link into Pi's global extensions directory so it auto-loads and supports `/reload` (ensure `.pi/` is in your project or global `.gitignore` so session refs under `.pi/vctx/` stay untracked):
+To work from a checkout instead, link into Pi's global extensions directory so it auto-loads and supports `/reload`:
 
 ```bash
 mkdir -p ~/.pi/agent/extensions

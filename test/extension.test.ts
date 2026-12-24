@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { VirtualContextStore } from "../src/core/store.ts";
 import * as presentation from "../src/omp-ui.ts";
@@ -38,6 +38,7 @@ interface MockHarnessOptions {
   branchEntries?: Array<{ type: string; customType?: string; data?: unknown; message?: unknown }>;
   projectionMessages?: Array<Record<string, unknown>>;
   ompThreshold?: number;
+  activeTools?: string[];
 }
 
 function createMockHarness(options: MockHarnessOptions) {
@@ -68,6 +69,11 @@ function createMockHarness(options: MockHarnessOptions) {
     registerCommand(name: string, cmd: RegisteredCommand) {
       commands.set(name, cmd);
     },
+    ...(options.activeTools && {
+      getActiveTools() {
+        return [...options.activeTools!];
+      },
+    }),
   } as unknown as ExtensionAPI;
 
   const ctx = {
@@ -211,6 +217,29 @@ function withEnv(vars: Record<string, string | undefined>, fn: () => void | Prom
   }
 }
 
+let suiteAgentDir = "";
+let prevAgentDir: string | undefined;
+let prevStorageRoot: string | undefined;
+
+beforeEach(() => {
+  prevAgentDir = process.env.PI_CODING_AGENT_DIR;
+  prevStorageRoot = process.env.VCTX_STORAGE_ROOT;
+  suiteAgentDir = mkdtempSync(path.join(tmpdir(), "pi-vctx-agent-"));
+  process.env.PI_CODING_AGENT_DIR = suiteAgentDir;
+  delete process.env.VCTX_STORAGE_ROOT;
+});
+
+afterEach(() => {
+  if (prevAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+  else process.env.PI_CODING_AGENT_DIR = prevAgentDir;
+  if (prevStorageRoot === undefined) delete process.env.VCTX_STORAGE_ROOT;
+  else process.env.VCTX_STORAGE_ROOT = prevStorageRoot;
+  if (suiteAgentDir) {
+    rmSync(suiteAgentDir, { recursive: true, force: true });
+    suiteAgentDir = "";
+  }
+});
+
 describe("automatic flush notifications and context_with_system", () => {
   it("formats singular, plural, and gate reasons cleanly", () => {
     assert.equal(formatFlushReason("break_even"), "break-even");
@@ -353,7 +382,7 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
       harness.emit("message_end", { message: { role: "assistant" } });
       harness.emit("message_end", response(0, 0));
       harness.emit("message_end", response(152, 148_463));
-      const file = path.join(cwd, ".pi", "vctx", "usage", "metrics.jsonl");
+      const file = path.join(suiteAgentDir, "vctx", "usage", "metrics.jsonl");
       const row = JSON.parse(readFileSync(file, "utf8"));
       assert.equal(row.source, "provider");
       assert.equal(row.turn, 2);
@@ -516,7 +545,7 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
   it("rehydrates safely across session_start/session_tree, ignores foreign checkpoints, and prunes expired sessions", () => {
     const tempDir = mkdtempSync(path.join(tmpdir(), "pi-vctx-ext-rehydrate-"));
     try {
-      const storageRoot = path.join(tempDir, ".pi", "vctx");
+      const storageRoot = path.join(suiteAgentDir, "vctx");
       // Create an expired session older than 7 days, plus an expired
       // ref-less session dir (only ref-less dirs are prunable now).
       const expiredStore = new VirtualContextStore(storageRoot, "expired-session");
@@ -637,7 +666,7 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
       // A symlinked log must not interrupt the response or overwrite another file.
       const outside = path.join(tempDir, "outside.txt");
       writeFileSync(outside, "safe", "utf8");
-      const sessDir = path.join(tempDir, ".pi", "vctx", "symlink-metrics");
+      const sessDir = path.join(suiteAgentDir, "vctx", "symlink-metrics");
       mkdirSync(sessDir, { recursive: true });
       symlinkSync(outside, path.join(sessDir, "metrics.jsonl"));
 
@@ -701,6 +730,134 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
       });
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("defaults Pi storageRoot to PI_CODING_AGENT_DIR/vctx without touching cwd and honors VCTX_STORAGE_ROOT", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "pi-vctx-cwd-"));
+    try {
+      const harness = createMockHarness({
+        cwd,
+        sessionId: "private-store",
+        hasUI: false,
+        contextWindow: 40_000,
+        activeTools: ["read", "read_ref"],
+      });
+      const { messages, toolEvents } = buildFlushMessages(18, 120);
+      for (const toolEvent of toolEvents) harness.emit("tool_result", toolEvent);
+      const projected = harness.emit("context_with_system", { messages }) as { messages: unknown[] } | undefined;
+      assert.ok(projected?.messages);
+      assert.equal(existsSync(path.join(cwd, ".pi", "vctx")), false);
+      assert.equal(existsSync(path.join(suiteAgentDir, "vctx", "private-store", "refs", "obs_001.txt")), true);
+
+      withEnv({ VCTX_STORAGE_ROOT: ".custom-vctx" }, () => {
+        const overrideHarness = createMockHarness({
+          cwd,
+          sessionId: "env-override",
+          hasUI: false,
+          contextWindow: 40_000,
+          activeTools: ["read", "read_ref"],
+        });
+        for (const toolEvent of toolEvents) overrideHarness.emit("tool_result", toolEvent);
+        overrideHarness.emit("context_with_system", { messages });
+        assert.equal(existsSync(path.join(cwd, ".custom-vctx", "env-override", "refs", "obs_001.txt")), true);
+
+        const ompOverride = createMockHarness({
+          cwd,
+          sessionId: "omp-env-override",
+          hasUI: false,
+          contextWindow: 40_000,
+          ompThreshold: 30_000,
+        });
+        for (const toolEvent of toolEvents) ompOverride.emit("tool_result", toolEvent);
+        ompOverride.emit("context", { messages });
+        assert.equal(existsSync(path.join(cwd, ".custom-vctx", "omp-env-override", "refs", "obs_001.txt")), true);
+      });
+
+      const legacyRoot = path.join(cwd, ".pi", "vctx");
+      const legacyStore = new VirtualContextStore(legacyRoot, "legacy-sess");
+      legacyStore.writeRef("obs_001", "legacy payload");
+      const legacyHarness = createMockHarness({
+        cwd,
+        sessionId: "legacy-sess",
+        hasUI: false,
+        contextWindow: 40_000,
+        activeTools: ["read", "read_ref"],
+      });
+      legacyHarness.emit("session_start", {});
+      const legacyRead = await legacyHarness.callTool("read_ref", { id: "obs_001" });
+      assert.equal(legacyRead.isError, false);
+      assert.match(legacyRead.content[0]!.text, /legacy payload/);
+      assert.equal(existsSync(path.join(suiteAgentDir, "vctx", "legacy-sess")), false);
+      assert.equal(existsSync(path.join(legacyRoot, "legacy-sess", "refs", "obs_001.txt")), true);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("skips folding in context_with_system, session_before_compact, and /vctx flush when read_ref is absent from active tools", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "pi-vctx-subagent-"));
+    try {
+      const { messages, toolEvents } = buildFlushMessages(18, 120);
+      const harness = createMockHarness({
+        cwd,
+        sessionId: "restricted-child",
+        hasUI: true,
+        contextWindow: 40_000,
+        projectionMessages: messages,
+        activeTools: ["read", "edit", "bash"],
+      });
+      for (const toolEvent of toolEvents) harness.emit("tool_result", toolEvent);
+
+      assert.equal(harness.emit("context_with_system", { messages }), undefined);
+      assert.equal(harness.emit("session_before_compact", { reason: "threshold", willRetry: false }), undefined);
+      await harness.runCommand("vctx", "flush");
+      assert.match(harness.notifications.at(-1)!.message, /read_ref is not active/);
+      assert.equal(harness.appendedEntries.length, 0);
+      assert.equal(existsSync(path.join(suiteAgentDir, "vctx", "restricted-child", "refs")), false);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps existing folds projected if read_ref becomes inactive mid-session", () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "pi-vctx-mid-toggle-"));
+    try {
+      const { messages, toolEvents } = buildFlushMessages(18, 120);
+      const activeTools = ["read", "read_ref"];
+      const harness = createMockHarness({
+        cwd,
+        sessionId: "mid-toggle",
+        hasUI: false,
+        contextWindow: 40_000,
+        projectionMessages: messages,
+        activeTools,
+      });
+      for (const toolEvent of toolEvents) harness.emit("tool_result", toolEvent);
+      const first = harness.emit("context_with_system", { messages }) as { messages: unknown[] } | undefined;
+      assert.ok(first?.messages);
+
+      activeTools.length = 0;
+      activeTools.push("read");
+      const afterToggle = harness.emit("context_with_system", { messages }) as { messages: unknown[] } | undefined;
+      assert.deepEqual(afterToggle, first);
+
+      const more = buildFlushMessages(18, 120);
+      const extraMessages = [
+        ...messages,
+        ...more.messages.map((m, idx) =>
+          m.role === "toolResult" ? { ...m, toolCallId: `extra_${idx}` } : m,
+        ),
+      ];
+      for (let i = 0; i < more.toolEvents.length; i++) {
+        harness.emit("tool_result", { ...more.toolEvents[i]!, toolCallId: `extra_${i}` });
+      }
+      const beforeEntries = harness.appendedEntries.length;
+      const projectedMore = harness.emit("context_with_system", { messages: extraMessages }) as { messages: unknown[] } | undefined;
+      assert.ok(projectedMore?.messages);
+      assert.equal(harness.appendedEntries.length, beforeEntries);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
     }
   });
 });

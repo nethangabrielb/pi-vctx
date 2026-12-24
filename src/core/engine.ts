@@ -322,7 +322,7 @@ export class VirtualContextEngine implements ContextEngine {
     let foldedInBatch = 0;
     let reclaimedTokens = 0;
 
-    if (gateDecision.shouldFlush && analysis.candidates.length > 0) {
+    if (runtimeInfo.allowFlush !== false && gateDecision.shouldFlush && analysis.candidates.length > 0) {
       for (const candidate of analysis.candidates) {
         const ref = this.persistCandidateRef(candidate);
         this.foldedMap[candidate.toolCallId] = ref.handle;

@@ -177,6 +177,7 @@ async function runSingleArm(
   } else {
     args.push("--tools", "read,grep,find,ls,edit,write,bash,read_ref");
     args.push("-e", PI_EXTENSION_PATH);
+    env.VCTX_STORAGE_ROOT = path.join(workDir, ".pi", "vctx");
     const overrides = arm === "naive-rolling" ? task.naiveRollingEnv : task.vctxEnv;
     for (const [k, v] of Object.entries(overrides)) {
       env[k] = v;

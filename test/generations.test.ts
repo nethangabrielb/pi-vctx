@@ -189,6 +189,25 @@ describe("GenerationalEngine", () => {
     assert.equal(r.didModify, false);
     assert.ok(!existsSync(e.store.refsDir));
   });
+
+  it("advances nextRefSeq past restored checkpoint refIds even when disk store is empty", () => {
+    const firstRoot = mkdtempSync(path.join(tmpdir(), "vctx-v2-seq-a-"));
+    const emptyRoot = mkdtempSync(path.join(tmpdir(), "vctx-v2-seq-b-"));
+    try {
+      const first = new GenerationalEngine({ sessionId: "v2-seq", storageRoot: firstRoot }, describeOmpCall);
+      const r1 = first.forceBatchFold(history(20), runtime);
+      assert.ok(r1.checkpoint);
+
+      const restored = new GenerationalEngine({ sessionId: "v2-seq", storageRoot: emptyRoot }, describeOmpCall);
+      assert.equal(restored.restoreFromCheckpoints([r1.checkpoint]), true);
+      const r2 = restored.forceBatchFold(history(35), runtime);
+      assert.ok(r2.didFlush);
+      assert.equal(existsSync(path.join(emptyRoot, "v2-seq", "refs", "obs_001.txt")), false);
+    } finally {
+      rmSync(firstRoot, { recursive: true, force: true });
+      rmSync(emptyRoot, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("OMP capsule details", () => {

@@ -294,4 +294,29 @@ describe("VirtualContextStore security, immutability, and bounds", () => {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it("prune preserves expired directories containing non-vctx files", () => {
+    const tempDir = mkdtempSync(path.join(tmpdir(), "pi-vctx-prune-unrelated-"));
+    try {
+      const sessionsDir = path.join(tempDir, "sessions");
+      mkdirSync(sessionsDir, { recursive: true });
+      writeFileSync(path.join(sessionsDir, "history.jsonl"), '{"type":"session"}\n', "utf8");
+      const emptyVctxDir = path.join(tempDir, "old-empty-session");
+      mkdirSync(emptyVctxDir, { recursive: true });
+
+      const tenDaysAgo = new Date(Date.now() - 10 * 86_400_000);
+      utimesSync(sessionsDir, tenDaysAgo, tenDaysAgo);
+      utimesSync(emptyVctxDir, tenDaysAgo, tenDaysAgo);
+
+      const removed = VirtualContextStore.pruneExpiredSessions(
+        tempDir,
+        7 * 86_400_000,
+        "active-session",
+      );
+      assert.equal(removed, 1);
+      assert.equal(readFileSync(path.join(sessionsDir, "history.jsonl"), "utf8"), '{"type":"session"}\n');
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

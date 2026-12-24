@@ -729,6 +729,12 @@ export class VirtualContextStore {
           }
         }
         if (nowMs - newestMtime > maxAgeMs) {
+          const isVctxSessionDir = readdirSync(entryPath).every(
+            (name) => name === "refs" || name === "metrics.jsonl",
+          );
+          if (!isVctxSessionDir) {
+            continue;
+          }
           // Preserve any session dir that still holds archived refs: its Pi
           // session/checkpoint may still resume and restore folded handles
           // from those files. Only reclaim ref-less session dirs here.

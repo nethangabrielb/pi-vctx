@@ -154,7 +154,10 @@ export class GenerationalEngine implements ContextEngine {
   projectMessages<T extends VctxMessageLike>(messages: readonly T[], runtime: RuntimeContextInfo): ProjectMessagesResult<T> {
     const analysis = this.analyze(messages, runtime);
     const gateDecision = this.gate(analysis, runtime);
-    const generation = gateDecision.shouldFlush && analysis.plan ? this.commit(analysis.plan, messages) : undefined;
+    const generation =
+      runtime.allowFlush !== false && gateDecision.shouldFlush && analysis.plan
+        ? this.commit(analysis.plan, messages)
+        : undefined;
     const projected = this.apply(messages);
     return {
       messages: projected,
@@ -258,7 +261,17 @@ export class GenerationalEngine implements ContextEngine {
       if (isGenerationCheckpoint(entry) && entry.sessionId === this.config.sessionId) byId.set(entry.generation.id, entry.generation);
     }
     this.generations = [...byId.values()];
-    this.nextRefSeq = this.store.getMaxRefSeq() + 1;
+    let maxCheckpointSeq = 0;
+    for (const refId of this.generations.flatMap((g) => g.refIds)) {
+      const m = /^obs_(\d+)$/.exec(refId);
+      if (m) {
+        const seq = Number(m[1]);
+        if (Number.isSafeInteger(seq) && seq > maxCheckpointSeq) {
+          maxCheckpointSeq = seq;
+        }
+      }
+    }
+    this.nextRefSeq = Math.max(this.store.getMaxRefSeq(), maxCheckpointSeq) + 1;
     this.foldedLines.clear();
     for (const refId of this.generations.flatMap((g) => g.refIds)) {
       const ref = this.store.readRef(refId);
