@@ -141,7 +141,11 @@ pi install npm:pi-vctx
 
 To upgrade, use `pi update npm:pi-vctx`. Running `pi install` again stays on the minor version you first installed.
 
-When too little can be archived, `pi-vctx` lets Pi's built-in compaction run and says so.
+### When built-in compaction still runs
+
+`pi-vctx` delays built-in compaction, but can't always replace it. By default it folds only tool results. Your messages, the model's messages and tool calls, and a short placeholder for each folded result all stay. In a very long session these can fill the window by themselves.
+
+When too little can be folded, `pi-vctx` lets Pi's built-in compaction run and says so. If compaction is slow on your model, run `/compact` yourself at a convenient moment.
 
 ---
 
