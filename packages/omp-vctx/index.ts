@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { lookup } from "@oh-my-pi/pi-coding-agent/config/registry";
-import { registerVctx } from "./index.ts";
+import { registerVctx } from "../runtime/index.ts";
 import { describeOmpCall } from "./omp-capsule.ts";
 import * as presentation from "./omp-ui.ts";
 

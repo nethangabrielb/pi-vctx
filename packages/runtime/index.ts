@@ -17,15 +17,17 @@ import {
   VirtualContextEngine,
   VirtualContextStore,
   type AnyCheckpoint,
+  type EngineStats,
   type CallDescriber,
   type ContextEngine,
   type EngineConfigInput,
   type GateDecisionReason,
   type GateMode,
+  type MeterStats,
+  type ResolvedGateMode,
   type RuntimeContextInfo,
   type VctxMessageLike,
-} from "./core/index.ts";
-import type * as OmpPresentation from "./omp-ui.ts";
+} from "../core/index.ts";
 
 const CHECKPOINT_ENTRY_TYPE = "vctx-checkpoint";
 const STATUS_KEY = "vctx";
@@ -205,11 +207,26 @@ function deriveModelCachePricing(ctx: ExtensionContext): {
   return { cacheWriteMultiplier, source: "default" };
 }
 
+export interface StatusDetails {
+  stats: EngineStats;
+  meter?: MeterStats;
+  mode: ResolvedGateMode;
+  window: number;
+  minBatch: number;
+  readRatio: number;
+  writeRatio: number;
+  priceSource: string;
+}
+
 interface OmpRuntime {
   storageRoot: string;
   thresholdTokens?: number;
   thresholdCompaction: boolean;
-  presentation: typeof OmpPresentation;
+  presentation: {
+    statusLine(stats: EngineStats, meter: MeterStats, mode: ResolvedGateMode): string;
+    foldNotice(count: number, saved: number): string;
+    statusDetails(ctx: ExtensionContext, details: StatusDetails): string;
+  };
   describeCall?: CallDescriber;
 }
 
@@ -319,10 +336,6 @@ export function formatAutoFlushNotification(
 ): string {
   const itemLabel = foldedInBatch === 1 ? "tool result" : "tool results";
   return `⚡ pi-vctx folded ${foldedInBatch} ${itemLabel} (~${reclaimedTokens.toLocaleString()} tokens reclaimed, ${formatFlushReason(reason)})`;
-}
-
-export default function piVctxExtension(pi: ExtensionAPI): void {
-  registerVctx(pi);
 }
 
 export function registerVctx(pi: ExtensionAPI, omp?: OmpRuntime) {

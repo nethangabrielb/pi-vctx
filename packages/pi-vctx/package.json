@@ -1,0 +1,44 @@
+{
+  "name": "pi-vctx",
+  "version": "0.5.0",
+  "description": "Virtual memory for Pi and Oh My Pi coding agents, with a standalone TypeScript core.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nethangabrielb/vctx.git",
+    "directory": "packages/pi-vctx"
+  },
+  "type": "module",
+  "main": "./dist/pi-vctx/index.js",
+  "types": "./dist/pi-vctx/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/pi-vctx/index.d.ts",
+      "import": "./dist/pi-vctx/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "pi": {
+    "extensions": [
+      "./dist/pi-vctx/index.js"
+    ]
+  },
+  "omp": {
+    "extensions": [
+      "./dist/omp-vctx/index.js"
+    ]
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.0.0",
+    "typebox": ">=1.0.0"
+  }
+}

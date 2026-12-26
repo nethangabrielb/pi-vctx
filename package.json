@@ -1,53 +1,39 @@
 {
-  "name": "pi-vctx",
-  "version": "0.4.1",
+  "name": "vctx",
+  "version": "0.5.0",
+  "private": true,
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nethangabrielb/pi-vctx.git"
+    "url": "git+https://github.com/nethangabrielb/vctx.git"
   },
-  "description": "Cache-safe Virtual Context Engine for @earendil-works/pi-coding-agent with standalone Pi-agnostic core.",
+  "description": "Virtual memory for Pi and Oh My Pi coding agents, with a standalone TypeScript core.",
   "type": "module",
-  "main": "./dist/src/index.js",
-  "types": "./dist/src/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/src/index.d.ts",
-      "import": "./dist/src/index.js"
-    },
-    "./core": {
-      "types": "./dist/src/core/index.d.ts",
-      "import": "./dist/src/core/index.js"
-    }
-  },
-  "files": [
-    "dist/src",
-    "src"
-  ],
-  "omp": {
-    "extensions": ["./src/omp.ts"]
-  },
   "pi": {
     "extensions": [
-      "./src/index.ts"
+      "./packages/pi-vctx/index.ts"
+    ]
+  },
+  "omp": {
+    "extensions": [
+      "./packages/omp-vctx/index.ts"
     ]
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "build": "tsc -p tsconfig.build.json",
     "test": "node --test test/*.test.ts",
     "dev": "tsc --watch --noEmit",
     "bench:tier1": "node bench/tier1-replay.ts",
     "bench:tier2": "node bench/tier2-live-ab.ts",
-    "bench:omp": "node bench/omp-replay.ts"
+    "bench:omp": "node bench/omp-replay.ts",
+    "check:web": "tsc --allowJs --checkJs --noEmit --strict --target es2022 --lib es2022,dom,dom.iterable --skipLibCheck apps/web/public/site.js",
+    "check:release": "node scripts/marketplace.mjs --check",
+    "pack:pi": "npm run build && cp README.md LICENSE packages/pi-vctx/ && npm pack ./packages/pi-vctx --ignore-scripts",
+    "marketplace:promote": "node scripts/marketplace.mjs --promote"
   },
   "engines": {
     "node": ">=22.19.0"
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.0.0",
-    "typebox": ">=1.0.0"
   },
   "devDependencies": {
     "@earendil-works/pi-agent-core": "1.10.0",
@@ -56,5 +42,6 @@
     "@types/node": "^22.19.0",
     "typebox": "^1.3.27",
     "typescript": "^5.8.0"
-  }
+  },
+  "packageManager": "pnpm@10.33.2"
 }

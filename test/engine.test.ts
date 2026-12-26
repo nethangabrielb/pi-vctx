@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { VirtualContextEngine } from "../src/core/engine.ts";
-import type { VctxMessageLike } from "../src/core/types.ts";
+import { VirtualContextEngine } from "../packages/core/engine.ts";
+import type { VctxMessageLike } from "../packages/core/types.ts";
 
 interface TestMessage extends VctxMessageLike {
   role: "user" | "assistant" | "toolResult";
@@ -863,8 +863,8 @@ describe("VirtualContextEngine", () => {
     }
   });
 
-  it("keeps src/core strictly Pi-agnostic with zero Pi imports", () => {
-    const coreDir = path.resolve(import.meta.dirname, "../src/core");
+  it("keeps packages/core strictly Pi-agnostic with zero Pi imports", () => {
+    const coreDir = path.resolve(import.meta.dirname, "../packages/core");
     const files = readdirSync(coreDir).filter((name) => name.endsWith(".ts"));
     assert.ok(files.length >= 6, "expected core TypeScript modules");
 
@@ -873,7 +873,7 @@ describe("VirtualContextEngine", () => {
       assert.doesNotMatch(
         source,
         /@(?:earendil-works|mariozechner)\/pi-/,
-        `src/core/${file} must not import Pi packages`,
+        `packages/core/${file} must not import Pi packages`,
       );
     }
   });

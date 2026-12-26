@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, wr
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { OwnCacheMeter, providerPromptTokens, ProviderUsageMeter } from "../src/core/meter.ts";
+import { OwnCacheMeter, providerPromptTokens, ProviderUsageMeter } from "../packages/core/meter.ts";
 
 describe("Own-cache LCP accounting meter", () => {
   it("reports near-100% prefix retention on normal turns and captures flush drops", () => {

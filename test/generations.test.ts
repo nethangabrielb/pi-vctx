@@ -3,9 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { GenerationalEngine } from "../src/core/generations.ts";
-import type { RuntimeContextInfo, VctxMessageLike } from "../src/core/types.ts";
-import { dataNames, describeOmpCall, helperSignatures } from "../src/omp-capsule.ts";
+import { GenerationalEngine } from "../packages/core/generations.ts";
+import type { RuntimeContextInfo, VctxMessageLike } from "../packages/core/types.ts";
+import { dataNames, describeOmpCall, helperSignatures } from "../packages/omp-vctx/omp-capsule.ts";
 
 type Msg = VctxMessageLike & Record<string, unknown>;
 const root = mkdtempSync(path.join(tmpdir(), "vctx-gen-"));

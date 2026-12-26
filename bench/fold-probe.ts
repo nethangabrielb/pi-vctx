@@ -31,8 +31,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GenerationalEngine } from "../src/core/index.ts";
-import { describeOmpCall } from "../src/omp-capsule.ts";
+import { GenerationalEngine } from "../packages/core/index.ts";
+import { describeOmpCall } from "../packages/omp-vctx/omp-capsule.ts";
 
 const SESSIONS = path.join(homedir(), ".omp/agent/sessions");
 const STATE = path.join(homedir(), ".omp/agent/vctx-probe");

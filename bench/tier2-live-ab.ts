@@ -59,7 +59,7 @@ interface LiveRunResult {
   stderrSnippet?: string;
 }
 
-const PI_EXTENSION_PATH = path.resolve(import.meta.dirname, "../src/index.ts");
+const PI_EXTENSION_PATH = path.resolve(import.meta.dirname, "../packages/pi-vctx/index.ts");
 
 function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0;

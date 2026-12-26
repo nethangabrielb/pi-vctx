@@ -1,0 +1,6 @@
+{
+  "name": "@vctx/runtime",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts"
+}

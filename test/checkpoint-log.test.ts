@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { CheckpointLog, isCheckpointDelta, isFullCheckpoint, type EngineCheckpoint } from "../src/core/index.ts";
-import piVctxExtension from "../src/index.ts";
+import { CheckpointLog, isCheckpointDelta, isFullCheckpoint, type EngineCheckpoint } from "../packages/core/index.ts";
+import piVctxExtension from "../packages/pi-vctx/index.ts";
 
 /** The state after `count` tool results; every third is folded and its artifact pinned. */
 function stateWith(count: number): EngineCheckpoint {

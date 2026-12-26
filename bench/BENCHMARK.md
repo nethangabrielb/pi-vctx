@@ -1,4 +1,4 @@
-# pi-vctx Benchmark Report
+# VCTX Benchmark Report
 
 Sections 1–4 describe the **legacy engine** (`hotWindowMaxRatio = 0.30` normally, `0.15` during forced `hard_ceiling`/`local_high_water` flushes with `minHotWindowTurns = 2`, adaptive `minBatchTokens = 35%` capped at `20k`, `hardCeilingRatio = 0.80` with `0.95` imminent-overflow bypass, dynamic `model.contextWindow - compaction.reserveTokens`, dynamic model-cost `c`/`w`, and self-calibrating `charsPerToken`).
 

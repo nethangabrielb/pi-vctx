@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./packages/pi-vctx/dist",
+    "rootDir": "./packages",
+    "sourceMap": false,
+    "declarationMap": false
+  },
+  "include": [
+    "packages/**/*.ts"
+  ]
+}
