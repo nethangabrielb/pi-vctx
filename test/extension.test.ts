@@ -154,7 +154,7 @@ function createMockHarness(options: MockHarnessOptions) {
   };
 }
 
-function buildFlushMessages(turns: number, linesPerTool: number) {
+function buildFlushMessages(turns: number, linesPerTool: number, prefix = "tc") {
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: "Leading system prompt" },
     { role: "user", content: [{ type: "text", text: "Inspect the codebase" }] },
@@ -162,7 +162,7 @@ function buildFlushMessages(turns: number, linesPerTool: number) {
   const toolEvents: Array<Record<string, unknown>> = [];
 
   for (let i = 1; i <= turns; i++) {
-    const toolCallId = `tc_${i}`;
+    const toolCallId = `${prefix}_${i}`;
     const body = Array.from(
       { length: linesPerTool },
       (_, line) => `file_${i}.ts line ${line + 1}: ${"x".repeat(60)}`,
@@ -170,7 +170,10 @@ function buildFlushMessages(turns: number, linesPerTool: number) {
 
     messages.push({
       role: "assistant",
-      content: [{ type: "text", text: `Reading file_${i}.ts` }],
+      content: [
+        { type: "text", text: `Reading file_${i}.ts` },
+        { type: "toolCall", id: toolCallId, name: "read", arguments: { path: `src/file_${i}.ts` } },
+      ],
     });
     const content = [{ type: "text", text: body }];
     toolEvents.push({
@@ -220,10 +223,13 @@ function withEnv(vars: Record<string, string | undefined>, fn: () => void | Prom
 let suiteAgentDir = "";
 let prevAgentDir: string | undefined;
 let prevStorageRoot: string | undefined;
+let prevEngine: string | undefined;
 
 beforeEach(() => {
   prevAgentDir = process.env.PI_CODING_AGENT_DIR;
   prevStorageRoot = process.env.VCTX_STORAGE_ROOT;
+  prevEngine = process.env.VCTX_ENGINE;
+  delete process.env.VCTX_ENGINE;
   suiteAgentDir = mkdtempSync(path.join(tmpdir(), "pi-vctx-agent-"));
   process.env.PI_CODING_AGENT_DIR = suiteAgentDir;
   delete process.env.VCTX_STORAGE_ROOT;
@@ -234,6 +240,8 @@ afterEach(() => {
   else process.env.PI_CODING_AGENT_DIR = prevAgentDir;
   if (prevStorageRoot === undefined) delete process.env.VCTX_STORAGE_ROOT;
   else process.env.VCTX_STORAGE_ROOT = prevStorageRoot;
+  if (prevEngine === undefined) delete process.env.VCTX_ENGINE;
+  else process.env.VCTX_ENGINE = prevEngine;
   if (suiteAgentDir) {
     rmSync(suiteAgentDir, { recursive: true, force: true });
     suiteAgentDir = "";
@@ -279,7 +287,7 @@ describe("automatic flush notifications and context_with_system", () => {
         | undefined;
       assert.ok(firstProjection, "expected context_with_system projection to modify messages on flush");
       assert.equal(firstProjection.messages[0], messages[0], "leading system message preserved");
-      assert.equal(firstProjection.messages[6], midSystem, "mid-conversation system message preserved");
+      assert.equal(firstProjection.messages.find((m) => m === midSystem), midSystem, "mid-conversation system message preserved");
       assert.equal(harness.notifications.length, 1);
       assert.equal(harness.notifications[0]!.level, "info");
       assert.match(
@@ -331,7 +339,7 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
   it("executes read_ref with byte cap, pagination, manifest view, and checkpoint pinning", async () => {
     const tempDir = mkdtempSync(path.join(tmpdir(), "pi-vctx-ext-readref-"));
     try {
-      await withEnv({ VCTX_READ_REF_MAX_BYTES: "512" }, async () => {
+      await withEnv({ VCTX_ENGINE: "legacy", VCTX_READ_REF_MAX_BYTES: "512" }, async () => {
         const harness = createMockHarness({
           cwd: tempDir,
           sessionId: "read-ref-int",
@@ -445,8 +453,8 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
       // OMP's pre-compaction event has no reason, even for recovery attempts.
       assert.equal(harness.emit("session_before_compact", {}), undefined);
       const projected = harness.emit("context", { messages }) as { messages: unknown[] };
-      assert.match(JSON.stringify(projected.messages), /Paged out #obs_001/);
-      assert.doesNotMatch(JSON.stringify(messages), /Paged out/);
+      assert.match(JSON.stringify(projected.messages), /gen_001: earlier turns/);
+      assert.doesNotMatch(JSON.stringify(messages), /gen_001/);
       assert.match(harness.notifications.at(-1)!.message, /~[\d.]+k tokens saved · \d+ folded/);
       assert.match(harness.statuses.at(-1)!.text, /~[\d.]+k saved/);
       const response = (input: number) => ({ message: {
@@ -465,7 +473,7 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
       const paged = await harness.callTool("read_ref", { id: "obs_001" });
       assert.match(paged.content[0]!.text, /file_1.ts line 1:/);
       await harness.runCommand("vctx", "status");
-      assert.match(harness.notifications.at(-1)!.message, /1 pinned/);
+      assert.equal(paged.details.pinned, false);
       await harness.runCommand("vctx", "flush");
       assert.match(harness.notifications.at(-1)!.message, /No cold outputs to fold/);
     } finally {
@@ -598,8 +606,7 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
         | { messages: Array<{ toolCallId?: string; content?: Array<{ text: string }> }> }
         | undefined;
       assert.ok(projected);
-      const firstFolded = projected.messages.find((m) => m.toolCallId === "tc_1");
-      assert.match(firstFolded!.content![0]!.text, /^\[Paged out #obs_002 \|/);
+      assert.match(JSON.stringify(projected.messages), /#obs_002 read/);
       assert.equal(activeStore.readRef("obs_001").text, "branch-1 original payload");
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
@@ -686,7 +693,7 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
     }
   });
 
-  it("runs the v2 engine only when VCTX_ENGINE=2, through flush, resume and branch switch", async () => {
+  it("upgrades legacy sessions by default and preserves refs through resume and branch switch", async () => {
     const tempDir = mkdtempSync(path.join(tmpdir(), "pi-vctx-ext-v2-"));
     const messages: Array<Record<string, unknown>> = [{ role: "user", content: [{ type: "text", text: "go" }], timestamp: 1 }];
     for (let n = 1; n <= 40; n++) {
@@ -697,37 +704,40 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
     }
     const options = { cwd: tempDir, sessionId: "v2", hasUI: true, ompThreshold: 60_000, contextWindow: 200_000, projectionMessages: messages };
     try {
-      const old = createMockHarness({ ...options, sessionId: "default-engine" });
-      old.emit("context", { messages });
-      assert.equal((old.appendedEntries[0]?.data as { version: number }).version, 1);
+      const old = createMockHarness(options);
+      withEnv({ VCTX_ENGINE: "legacy" }, () => void old.emit("context", { messages }));
+      const legacy = old.appendedEntries[0]!;
+      assert.equal((legacy.data as { version: number }).version, 1);
 
-      await withEnv({ VCTX_ENGINE: "2" }, async () => {
-        const first = createMockHarness(options);
-        const sent = first.emit("context", { messages }) as { messages: Array<Record<string, unknown>> };
-        assert.ok(sent.messages.length < messages.length);
-        const entry = first.appendedEntries[0]!;
-        assert.equal((entry.data as { version: number }).version, 2);
-        const page = await first.callTool("read_ref", { id: "gen_001" });
-        assert.match(page.content[0]!.text, /Step 1/);
-        await first.runCommand("vctx", "status");
+      const first = createMockHarness({ ...options, branchEntries: [{ type: "custom", ...legacy }] });
+      first.emit("session_start", {});
+      const sent = first.emit("context", { messages }) as { messages: Array<Record<string, unknown>> };
+      assert.ok(sent.messages.length < messages.length);
+      const entry = first.appendedEntries[0]!;
+      assert.equal((entry.data as { version: number }).version, 2);
+      const page = await first.callTool("read_ref", { id: "gen_001" });
+      assert.match(page.content[0]!.text, /Step 1/);
+      await first.runCommand("vctx", "status");
 
-        const second = createMockHarness({ ...options, branchEntries: [{ type: "custom", ...entry }] });
-        second.emit("session_start", {});
-        assert.deepEqual(second.emit("context", { messages }), sent);
-        assert.deepEqual(second.notifications.filter((n) => n.level === "warning"), []);
+      const second = createMockHarness({ ...options, branchEntries: [{ type: "custom", ...entry }] });
+      second.emit("session_start", {});
+      assert.deepEqual(second.emit("context", { messages }), sent);
+      assert.deepEqual(second.notifications.filter((n) => n.level === "warning"), []);
 
-        // The default engine must not take v2 entries for damaged checkpoints.
-        await withEnv({ VCTX_ENGINE: undefined }, async () => {
-          const back = createMockHarness({ ...options, branchEntries: [{ type: "custom", ...entry }] });
-          back.emit("session_start", {});
-          assert.deepEqual(back.notifications.filter((n) => n.level === "warning"), []);
-        });
-
-        second.setBranchEntries([]);
-        second.emit("session_tree", {});
-        second.emit("context", { messages: messages.slice(0, 5) });
-        assert.equal(second.appendedEntries.length, 0);
+      const original = await second.callTool("read_ref", { id: "obs_001" });
+      assert.match(original.content[0]!.text, /row 1 of the output/);
+      assert.doesNotMatch(original.content[0]!.text, /--- output ---/);
+      // The legacy engine must not take capsule entries for damaged checkpoints.
+      await withEnv({ VCTX_ENGINE: "legacy" }, async () => {
+        const back = createMockHarness({ ...options, branchEntries: [{ type: "custom", ...entry }] });
+        back.emit("session_start", {});
+        assert.deepEqual(back.notifications.filter((n) => n.level === "warning"), []);
       });
+
+      second.setBranchEntries([]);
+      second.emit("session_tree", {});
+      second.emit("context", { messages: messages.slice(0, 5) });
+      assert.equal(second.appendedEntries.length, 0);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
@@ -842,16 +852,9 @@ describe("extension integration hooks (read_ref, compaction, rehydration, calibr
       const afterToggle = harness.emit("context_with_system", { messages }) as { messages: unknown[] } | undefined;
       assert.deepEqual(afterToggle, first);
 
-      const more = buildFlushMessages(18, 120);
-      const extraMessages = [
-        ...messages,
-        ...more.messages.map((m, idx) =>
-          m.role === "toolResult" ? { ...m, toolCallId: `extra_${idx}` } : m,
-        ),
-      ];
-      for (let i = 0; i < more.toolEvents.length; i++) {
-        harness.emit("tool_result", { ...more.toolEvents[i]!, toolCallId: `extra_${i}` });
-      }
+      const more = buildFlushMessages(18, 120, "extra");
+      const extraMessages = [...messages, ...more.messages];
+      for (const event of more.toolEvents) harness.emit("tool_result", event);
       const beforeEntries = harness.appendedEntries.length;
       const projectedMore = harness.emit("context_with_system", { messages: extraMessages }) as { messages: unknown[] } | undefined;
       assert.ok(projectedMore?.messages);

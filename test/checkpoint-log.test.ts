@@ -159,7 +159,13 @@ describe("checkpoint log", () => {
   });
 });
 
-describe("extension checkpoints", () => {
+  it("follows the legacy session branch and warns about a damaged one", async (t) => {
+    const previousEngine = process.env.VCTX_ENGINE;
+    process.env.VCTX_ENGINE = "legacy";
+    t.after(() => {
+      if (previousEngine === undefined) delete process.env.VCTX_ENGINE;
+      else process.env.VCTX_ENGINE = previousEngine;
+    });
   it("follows the session branch and warns about a damaged one", async () => {
     const cwd = mkdtempSync(path.join(tmpdir(), "vctx-log-"));
     const previousAgentDir = process.env.PI_CODING_AGENT_DIR;

@@ -6,15 +6,13 @@
 
 Cache-safe Virtual Context Engine for `@earendil-works/pi-coding-agent` with a standalone, Pi-agnostic TypeScript core (`src/core/`).
 
-`pi-vctx` treats the LLM context window like an OS virtual memory hierarchy governed by KV-prefix-cache economics:
+**Upgrading?** Pi and OMP use capsules automatically on the next plugin load, including resumed sessions. No switch or new session is required. Old tool-result checkpoints no longer control projection; existing archived files remain readable by ID. The first projection can change the cached prefix.
 
-- **Zero-LLM programmatic folding:** Evicts cold raw tool outputs (L3) behind compact, self-describing handles without slow, lossy LLM compaction pauses.
+- **Append-only capsules:** pi-vctx replaces closed assistant turns and their tool results together, without a summarization call. User messages stay intact. Each capsule travels as a `read_ref` tool result, not a user instruction. Later flushes leave earlier capsules alone.
 
-- **Monotonic batch eviction:** Preserves byte-for-byte prefix invariance between flushes and triggers a single batch flush only when break-even cache math (`R * c * B > (w - c) * S` for hosted APIs) or a fixed-KV high-water mark (for local models) justifies the one-time prefix recompute penalty.
+- **Cache-aware timing:** On hosted APIs, a flush pays off when `c × tokens saved × turns since flush / 2 ≥ (w − c) × rewritten tokens`. The plugin derives cache prices from the model. Safety limits and a local fixed-KV high-water mark handle context pressure.
 
-- **Zero-config model adaptation:** Automatically derives effective context budget (`model.contextWindow - compaction.reserveTokens`), cache pricing (`c` and `w` from `model.cost`), adaptive batch size (`35%` of effective window, `[4k, 20k]`), token-bounded hot window (`max 8 turns` / `30%` of window, narrowing to `15%` with `min 2 turns` on forced ceiling/local flushes), and empirical `charsPerToken` density from live provider usage.
-
-- **Lossless on-demand paging & fault pinning:** Eligible cold tool outputs are written lazily at fold time (post-redaction, never errors or hot/pinned payloads) with atomic `O_EXCL` `0o600` files inside `0o700` symlink-checked `<storageRoot>/<sessionId>/refs/` directories (defaulting to `~/.pi/agent/vctx`, or `$PI_CODING_AGENT_DIR/vctx`). Calling `read_ref(id)` (bounded per call with line pagination) or re-reading a paged-out file returns content at the conversation tail without mutating historical turns, and pins that `artifactKey` so active working sets never thrash. When `read_ref` is not in Pi's active tools (for example in a restricted subagent), folding is skipped so the model is never left with unreadable handles.
+- **On-demand retrieval:** Capsules keep small results and error excerpts visible. Use `read_ref` to bring archived code and output back into the recent conversation without rewriting history or pinning files. Pi skips new archives when the tool is unavailable.
 
 - **Turn-1 tool-boundary hygiene (HSA):** Converts silent empty outputs (`""`, `[]`, `{}`) from non-error search/lookup tools into explicit `EMPTY_RESULT` envelopes so short runs benefit immediately.
 
@@ -47,11 +45,13 @@ src/
     ├── hsa.ts        # Silent empty-result detector & structured envelope wrapper
     ├── gate.ts       # API break-even gate + local fixed-KV high-water gate + token estimator
     ├── meter.ts      # Own-cache LCP accounting + per-turn JSONL telemetry
-    ├── engine.ts     # VirtualContextEngine (monotonic foldedMap, pinning, checkpoints)
+    ├── generations.ts # Default engine: append-only capsules and retrieval
+    ├── engine.ts      # Legacy tool-result folding and pinning
     ├── checkpoint-log.ts # Saves engine state as one full checkpoint plus changes
     └── index.ts      # Standalone core barrel export
 bench/
-├── BENCHMARK.md      # Compiled Tier 1 & Tier 2 multi-model benchmark results
+├── BENCHMARK.md      # OMP replay and historical Pi benchmarks
+├── omp-replay.ts     # Offline pricing of local OMP transcripts
 ├── fixtures.ts       # Isolated benchmark repos with objective node:test verifiers
 ├── tier1-replay.ts   # Offline own-cache replay (synthetic & anonymized Pi sessions)
 └── tier2-live-ab.ts  # Headless Pi live A/B runner (auto-detects model contextWindow)
@@ -65,14 +65,14 @@ bench/
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `VCTX_HOT_WINDOW` | `8` (max `30%` of window) | Trailing assistant turns kept hot; bounded by `30%` of effective window (`15%` during forced ceiling/local flushes, always keeping at least `2` turns) |
-| `VCTX_MIN_BATCH_TOKENS` | adaptive (`35%` of window, `[4000, 20000]`) | Minimum eligible cold tokens `B` before flushing |
+| `VCTX_HOT_WINDOW` | `8` | Recent assistant turns to retain, bounded by 13% of the window with a two-turn minimum at default settings |
+| `VCTX_MIN_BATCH_TOKENS` | adaptive (`35%` of window, `[4000, 20000]`) | Minimum savings for ceiling or local pressure flushes below 95% occupancy |
 | `VCTX_CONTEXT_WINDOW` | `model.contextWindow - compaction.reserveTokens` | Optional effective context budget cap (tokens); auto-derived from active model and Pi compaction settings when unset |
 | `VCTX_CACHE_PRICE_RATIO` | model-derived (fallback `0.1`) | Prefix cache read price ratio `c` (API mode); auto-derived from `model.cost.cacheRead / model.cost.input` when unset (`w` also auto-derived from `model.cost.cacheWrite`) |
-| `VCTX_ESTIMATED_REMAINING_TURNS` | `12` | Remaining turn horizon `R_est` (API mode) |
+| `VCTX_ESTIMATED_REMAINING_TURNS` | `12` | Legacy only: remaining turn horizon `R_est` (API mode) |
 | `VCTX_HARD_CEILING` | `0.80` | Hard safety ceiling ratio of effective window (API mode; imminent overflow bypass at `0.95`) |
 | `VCTX_LOCAL_HIGH_WATER` | `0.65` | High-water ratio of effective window (local fixed-KV mode; imminent overflow bypass at `0.95`) |
-| `VCTX_ENGINE` | `1` | Set to `2` for the experimental engine, which archives whole old turns into append-only capsules instead of folding tool results. It has no pins. |
+| `VCTX_ENGINE` | unset | Set to `legacy` only to restore the old tool-result folding and pinning behavior. |
 | `VCTX_MODE` | `auto` | Gate mode: `auto`, `api`, or `local` |
 | `VCTX_READ_REF_MAX_BYTES` | `32768` | Maximum UTF-8 bytes returned per `read_ref` call before paginating (`0` disables cap) |
 | `VCTX_STORAGE_ROOT` | `$PI_CODING_AGENT_DIR/vctx` (default `~/.pi/agent/vctx`; OMP defaults to its own agent dir) | Dedicated root directory for archived refs and metrics (`pi-vctx` enforces `0700` dirs and `0600` files). Existing sessions under `<cwd>/.pi/vctx/<sessionId>` resume automatically when no new store exists. Set `VCTX_STORAGE_ROOT=.pi/vctx` for project-local storage (and add `.pi/` to `.gitignore`). |
@@ -90,15 +90,14 @@ In `auto` mode, local providers (`llama.cpp`, `ollama`, `vllm`, `sglang`, `lmstu
 
 ### Tool `read_ref`
 
-`read_ref({ id: "obs_001", startLine?, endLine?, startByteOffset? })` retrieves paged-out L3 output from disk and pins its artifact key. A line longer than one page continues with the `startByteOffset` shown at the end of the page. Pass `id: "manifest"` to read the L2 event ledger.
+`read_ref({ id: "obs_001", startLine?, endLine?, startByteOffset? })` retrieves archived output from disk. Pass `gen_001` to inspect a capsule. A line longer than one page continues with the `startByteOffset` shown at the end of the page. Pass `id: "manifest"` to read the L2 event ledger.
 
 ### Command `/vctx`
 
-- `/vctx` or `/vctx status`: show gate mode, effective window, `minBatch`, active pricing (`c`, `w`), provider cache hit rate, flush/fault counts, folded refs, and pinned artifacts.
+- `/vctx` or `/vctx status`: show gate mode, effective window, `minBatch`, active pricing (`c`, `w`), provider cache hit rate, flush/fault counts, folded refs and legacy pins.
 - `/vctx manifest`: show the L2 event ledger.
-- `/vctx flush`: run an immediate zero-LLM batch fold (respecting error, hot-window, and pin exemptions).
-- `/vctx pins`: list currently pinned artifact keys.
-- `/vctx unpin <artifactKey>`: unpin an artifact key so future flushes may evict new copies.
+- `/vctx flush`: archive eligible closed turns immediately, keeping recent turns intact.
+- Legacy only: `/vctx pins` lists pinned keys; `/vctx unpin <artifactKey>` releases one.
 
 ---
 
@@ -109,9 +108,14 @@ npm run typecheck
 npm test
 npm run build
 npm run bench:tier1
+npm run bench:omp -- --report omp-replay.json
 ```
 
-See [bench/BENCHMARK.md](bench/BENCHMARK.md) for the final verified Tier 1 (real long-horizon Pi session replay) and Tier 2 (live 1-to-1 paired compaction gauntlet across DeepSeek V4.1 Flash, GLM-5.3 Flash, and OpenAI Codex GPT-6.3 Astra) scorecards:
+### OMP workload replay
+
+Across 29 real OMP transcripts (3,247 metered GPT requests), pi-vctx reduced modeled input-side costs by **25.6–34.7%** vs native OMP. Mean prompt size fell from 95k to 47k tokens, with zero simulated native compactions vs eight. The legacy engine cost 16.1% more than native. This estimates cost, not task quality or guaranteed savings. [Methodology and limitations](bench/BENCHMARK.md#5-real-world-omp-workload-replay)
+
+The following Pi results used the **legacy engine**, not capsules. [Historical scorecards](bench/BENCHMARK.md)
 
 ### Tier 1
 
@@ -143,7 +147,7 @@ To upgrade, use `pi update npm:pi-vctx`. Running `pi install` again stays on the
 
 ### When built-in compaction still runs
 
-`pi-vctx` delays built-in compaction, but can't always replace it. By default it folds only tool results. Your messages, the model's messages and tool calls, and a short placeholder for each folded result all stay. In a very long session these can fill the window by themselves.
+`pi-vctx` delays built-in compaction but cannot always replace it. User messages, archived capsules and recent turns can eventually fill the window.
 
 When too little can be folded, `pi-vctx` lets Pi's built-in compaction run and says so. If compaction is slow on your model, run `/compact` yourself at a convenient moment.
 

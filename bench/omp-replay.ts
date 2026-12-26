@@ -9,9 +9,10 @@
  * It also totals what no context engine can fix (see `habits`). To judge a harness change, compare
  * the days before it with `--since` the day it landed.
  *
- *   node bench/omp-replay.ts [--sessions DIR] [--since YYYY-MM-DD] [--min-requests N] [--fault 0.28] [--per-session]
+ *   node bench/omp-replay.ts [--sessions DIR] [--since YYYY-MM-DD] [--min-requests N] [--fault 0.28] [--per-session] [--report FILE]
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { GenerationalEngine, VirtualContextEngine, type ContextEngine, type RuntimeContextInfo, type VctxMessageLike } from "../src/core/index.ts";
@@ -25,6 +26,7 @@ const IMAGE_TOKENS = 765;
 // Two real remote compactions left ~31k of summary and wrote ~5.5k output tokens.
 const SUMMARY_TOKENS = 31_000;
 const COMPACTION_OUTPUT = 5_500;
+const CACHE_RATIO = 0.05;
 const OUTPUT_PRICE = 5; // output / input price ratio
 const REFETCH_OUTPUT = 430;
 const REFETCH_RESULT = 800;
@@ -43,7 +45,7 @@ interface Request {
   coldCached?: number;
   billed: number;
 }
-interface Session { name: string; system: number; messages: Message[]; requests: Request[]; shipped: "v1" | "v2" | "native" }
+interface Session { name: string; system: number; messages: Message[]; requests: Request[]; shipped: "legacy" | "pi-vctx" | "native" }
 
 export interface Projector {
   project(messages: Message[], runtime: RuntimeContextInfo): { messages: readonly VctxMessageLike[]; folded: number };
@@ -76,7 +78,7 @@ function load(file: string, root: string): Session | undefined {
     let entry: any;
     try { entry = JSON.parse(line); } catch { continue; }
     if (entry.type === "compaction") reset = true;
-    else if (entry.type === "custom" && entry.customType === "vctx-checkpoint") { reset = true; shipped = entry.data?.version === 2 ? "v2" : "v1"; }
+    else if (entry.type === "custom" && entry.customType === "vctx-checkpoint") { reset = true; shipped = entry.data?.version === 2 ? "pi-vctx" : "legacy"; }
     else if (entry.type === "custom_message") {
       messages.push({ role: "custom", content: entry.content, timestamp: Date.parse(entry.timestamp) });
     } else if (entry.type === "message") {
@@ -87,7 +89,7 @@ function load(file: string, root: string): Session | undefined {
       if (!(prompt > 0)) continue; // aborted before the provider answered
       if ((usage.cost.input ?? 0) + (usage.cost.cacheRead ?? 0) > 0 && message.model?.startsWith("gpt-")) {
         system ??= Math.max(4_000, Math.min(16_000, prompt - messages.reduce((n, m) => n + messageTokens(m), 0)));
-        const cacheRatio = 0.05;
+        const cacheRatio = CACHE_RATIO;
         const inputPrice = usage.input ? usage.cost.input! / usage.input : usage.cost.cacheRead! / usage.cacheRead / cacheRatio;
         const cold = last > 0 && !reset && usage.cacheRead < 0.5 * Math.min(last, prompt);
         requests.push({ upto: messages.length, inputPrice, cacheRatio, billed: usage.cost.input! + usage.cost.cacheRead!, ...(cold && { coldCached: usage.cacheRead }) });
@@ -163,8 +165,8 @@ function projector(engine: ContextEngine): Projector {
 }
 
 const configFor = (session: Session, root: string) => ({ sessionId: session.name.replaceAll("/", "_"), storageRoot: root });
-const v1 = (session: Session, root: string) => projector(new VirtualContextEngine(configFor(session, root)));
-const v2 = (session: Session, root: string) => projector(new GenerationalEngine(configFor(session, root), describeOmpCall));
+const legacy = (session: Session, root: string) => projector(new VirtualContextEngine(configFor(session, root)));
+const capsules = (session: Session, root: string) => projector(new GenerationalEngine(configFor(session, root), describeOmpCall));
 
 /** Spend that comes from how OMP is used, not from context size. Rows can overlap: a todo call can also be priority. */
 function habits(files: string[]): void {
@@ -206,8 +208,13 @@ function main(): void {
   const root = option("sessions", path.join(homedir(), ".omp/agent/sessions"));
   const minRequests = Number(option("min-requests", "20"));
   const fault = Number(option("fault", "0.28"));
+  const reportPath = option("report", "");
   // Session files, and the folders their subagents write to, start with the session's UTC start time.
   const since = option("since", "");
+  if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error("Expected --since YYYY-MM-DD");
+  if (!Number.isSafeInteger(minRequests) || minRequests < 1 || !(fault >= 0 && fault <= 1)) {
+    throw new Error("Expected positive integer --min-requests and --fault between 0 and 1");
+  }
   const files = (readdirSync(root, { recursive: true }) as string[])
     .filter((f) => f.endsWith(".jsonl") && path.basename(f) !== "changes.jsonl" && (/\d{4}-\d\d-\d\d(?=T)/.exec(f)?.[0] ?? "") >= since)
     .map((f) => path.join(root, f));
@@ -219,27 +226,68 @@ function main(): void {
   const arms: Array<{ name: string; window: number; fault: number; make?: (s: Session, dir: string) => Projector }> = [
     { name: "native @231k", window: WINDOW, fault: 0 },
     { name: "native @100k", window: 100_000, fault: 0 },
-    { name: "v1", window: WINDOW, fault: 0.043, make: v1 },
-    { name: "v2, 4% refetched", window: WINDOW, fault: 0.043, make: v2 },
-    { name: `v2, ${Math.round(fault * 100)}% refetched`, window: WINDOW, fault, make: v2 },
+    { name: "legacy", window: WINDOW, fault: 0.043, make: legacy },
+    { name: "pi-vctx, 4.3% refetched", window: WINDOW, fault: 0.043, make: capsules },
+    { name: `pi-vctx, ${Number((fault * 100).toFixed(4))}% refetched`, window: WINDOW, fault, make: capsules },
   ];
   try {
     const results = arms.map((arm, i) => sessions.map((s) => replay(s, arm.window, arm.fault, arm.make?.(s, path.join(temp, String(i))))));
-    let actual = 0, predicted = 0;
+    const validation = new Map<Session["shipped"] | "all", { sessions: number; requests: number; billedUsd: number; replayUsd: number }>();
     sessions.forEach((s, i) => {
       const billed = s.requests.reduce((n, r) => n + r.billed, 0);
       // The refetch bill is hypothetical, so score vctx against reality without it.
-      const own = s.shipped === "native" ? results[0]![i]!.cost : replay(s, WINDOW, 0, (s.shipped === "v2" ? v2 : v1)(s, path.join(temp, "check"))).cost;
-      actual += billed; predicted += own;
+      const own = s.shipped === "native" ? results[0]![i]!.cost : replay(s, WINDOW, 0, (s.shipped === "pi-vctx" ? capsules : legacy)(s, path.join(temp, "check"))).cost;
+      for (const key of ["all", s.shipped] as const) {
+        const row = validation.get(key) ?? { sessions: 0, requests: 0, billedUsd: 0, replayUsd: 0 };
+        row.sessions++;
+        row.requests += s.requests.length;
+        row.billedUsd += billed;
+        row.replayUsd += own;
+        validation.set(key, row);
+      }
       if (process.argv.includes("--per-session")) console.log(`${String(s.requests.length).padStart(4)} req  shipped=${s.shipped.padEnd(6)} billed $${billed.toFixed(2).padStart(6)}  replay $${own.toFixed(2).padStart(6)} (${((own / billed - 1) * 100).toFixed(1)}%)  ${arms.map((a, k) => `${a.name} $${results[k]![i]!.cost.toFixed(2)}`).join(" | ")}`);
     });
-    console.log(`\nValidation: ${sessions.length} sessions, billed input-side $${actual.toFixed(2)}, replay of what actually ran $${predicted.toFixed(2)} (${((predicted / actual - 1) * 100).toFixed(1)}%)\n`);
-    const baseline = results[0]!.reduce((n, r) => n + r.cost, 0);
-    const requests = sessions.reduce((n, s) => n + s.requests.length, 0);
-    arms.forEach((arm, k) => {
-      const rows = results[k]!, sum = (f: (r: Outcome) => number) => rows.reduce((n, r) => n + f(r), 0), cost = sum((r) => r.cost);
-      console.log(`${arm.name.padEnd(24)} $${cost.toFixed(2).padStart(7)}  ${((cost / baseline - 1) * 100).toFixed(1).padStart(6)}%  flushes ${String(sum((r) => r.flushes)).padStart(3)}  compactions ${String(sum((r) => r.compactions)).padStart(2)}  peak ${Math.round(Math.max(...rows.map((r) => r.peak)) / 1000)}k  mean ${Math.round(sum((r) => r.promptTokens) / requests / 1000)}k`);
-    });
+    const checks = Array.from(validation, ([engine, row]) => ({ engine, ...row, errorPct: (row.replayUsd / row.billedUsd - 1) * 100 }));
+    for (const row of checks) {
+      console.log(`Validation: ${row.engine} · ${row.sessions} sessions, billed input-side $${row.billedUsd.toFixed(2)}, replay $${row.replayUsd.toFixed(2)} (${row.errorPct.toFixed(1)}%)`);
+    }
+
+    const summarize = (indices: number[]) => {
+      const requests = indices.reduce((n, i) => n + sessions[i]!.requests.length, 0);
+      const baseline = indices.reduce((n, i) => n + results[0]![i]!.cost, 0);
+      const outcomes = arms.map(({ name, window, fault }, k) => {
+        let costUsd = 0, flushes = 0, compactions = 0, peakTokens = 0, promptTokens = 0, cheaperSessions = 0;
+        for (const i of indices) {
+          const row = results[k]![i]!;
+          costUsd += row.cost;
+          flushes += row.flushes;
+          compactions += row.compactions;
+          peakTokens = Math.max(peakTokens, row.peak);
+          promptTokens += row.promptTokens;
+          if (row.cost < results[0]![i]!.cost) cheaperSessions++;
+        }
+        return { name, window, refetchRate: fault, costUsd, savingsPct: baseline ? (1 - costUsd / baseline) * 100 : null,
+          cheaperSessions, flushes, compactions, peakTokens, meanTokens: requests ? promptTokens / requests : null };
+      });
+      return { sessions: indices.length, requests, outcomes };
+    };
+    const indices = sessions.map((_, i) => i);
+    const all = summarize(indices);
+    for (const row of all.outcomes) {
+      console.log(`${row.name.padEnd(24)} $${row.costUsd.toFixed(2)}  savings ${row.savingsPct?.toFixed(1)}%  flushes ${row.flushes}  compactions ${row.compactions}  peak ${Math.round(row.peakTokens / 1000)}k  mean ${Math.round(row.meanTokens! / 1000)}k`);
+    }
+    if (reportPath) {
+      const report = {
+        schemaVersion: 1, commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", cwd: import.meta.dirname }).trim(),
+        config: { since, minRequests, cacheRatio: CACHE_RATIO, charsPerToken: CHARS_PER_TOKEN, resultFraming: RESULT_FRAMING,
+          imageTokens: IMAGE_TOKENS, summaryTokens: SUMMARY_TOKENS, compactionOutput: COMPACTION_OUTPUT,
+          outputPriceRatio: OUTPUT_PRICE, refetchOutput: REFETCH_OUTPUT, refetchResult: REFETCH_RESULT },
+        validation: checks, all,
+        under100: summarize(indices.filter(i => sessions[i]!.requests.length < 100)),
+        atLeast100: summarize(indices.filter(i => sessions[i]!.requests.length >= 100)),
+      };
+      writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n");
+    }
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

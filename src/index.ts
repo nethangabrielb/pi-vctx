@@ -343,9 +343,9 @@ export function registerVctx(pi: ExtensionAPI, omp?: OmpRuntime) {
   };
 
   const createEngine = (config: EngineConfigInput): ContextEngine =>
-    process.env.VCTX_ENGINE?.trim() === "2"
-      ? new GenerationalEngine(config, omp?.describeCall)
-      : new VirtualContextEngine(config);
+    process.env.VCTX_ENGINE?.trim() === "legacy"
+      ? new VirtualContextEngine(config)
+      : new GenerationalEngine(config, omp?.describeCall);
 
   const ensureEngine = (ctx: ExtensionContext): ContextEngine => {
     const sessionId = ctx.sessionManager.getSessionId() || "default";
@@ -367,7 +367,7 @@ export function registerVctx(pi: ExtensionAPI, omp?: OmpRuntime) {
   const saveCheckpoint = (checkpoint: AnyCheckpoint | undefined): void => {
     if (!checkpoint) return;
     if (checkpoint.version === 2) {
-      // The v2 engine already saves only its newest generation.
+      // The capsule engine already saves only its newest generation.
       pi.appendEntry(CHECKPOINT_ENTRY_TYPE, checkpoint);
       return;
     }
@@ -630,7 +630,7 @@ export function registerVctx(pi: ExtensionAPI, omp?: OmpRuntime) {
     ...(omp && { loadMode: "essential" }),
     label: "Read Ref",
     description:
-      'Retrieve paged-out raw tool output by reference ID (e.g. "obs_001") or pass "manifest" to inspect the L2 session ledger. Reading a ref pins its artifact so future flushes keep fresh copies resident.',
+      'Retrieve archived tool output ("obs_001"), a capsule ("gen_001"), or the session ledger ("manifest").',
     promptSnippet:
       'Retrieve paged-out tool outputs by ref ID (e.g. "obs_001") or inspect the L2 manifest with "manifest".',
     parameters: ReadRefParams,
@@ -671,9 +671,10 @@ export function registerVctx(pi: ExtensionAPI, omp?: OmpRuntime) {
   });
 
   pi.registerCommand("vctx", {
-    description: "Inspect or control the Virtual Context Engine (status | manifest | flush | pins | unpin <key>)",
+    description: "Inspect or control the Virtual Context Engine (status | manifest | flush; legacy: pins | unpin <key>)",
     getArgumentCompletions: (prefix) => {
-      const subcommands = ["status", "manifest", "flush", "pins", "unpin"];
+      const subcommands = ["status", "manifest", "flush"];
+      if (engine instanceof VirtualContextEngine) subcommands.push("pins", "unpin");
       return subcommands
         .filter((cmd) => cmd.startsWith(prefix.trim().toLowerCase()))
         .map((cmd) => ({ value: cmd, label: cmd }));

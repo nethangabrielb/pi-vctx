@@ -1,6 +1,6 @@
 # pi-vctx Benchmark Report
 
-Every result below was measured on the **final codebase** (`hotWindowMaxRatio = 0.30` normally, `0.15` during forced `hard_ceiling`/`local_high_water` flushes with `minHotWindowTurns = 2`, adaptive `minBatchTokens = 35%` capped at `20k`, `hardCeilingRatio = 0.80` with `0.95` imminent-overflow bypass, dynamic `model.contextWindow - compaction.reserveTokens`, dynamic model-cost `c`/`w`, and self-calibrating `charsPerToken`).
+Sections 1–4 describe the **legacy engine** (`hotWindowMaxRatio = 0.30` normally, `0.15` during forced `hard_ceiling`/`local_high_water` flushes with `minHotWindowTurns = 2`, adaptive `minBatchTokens = 35%` capped at `20k`, `hardCeilingRatio = 0.80` with `0.95` imminent-overflow bypass, dynamic `model.contextWindow - compaction.reserveTokens`, dynamic model-cost `c`/`w`, and self-calibrating `charsPerToken`).
 
 ## 1. Methodology
 
@@ -61,9 +61,30 @@ To complement the offline replays (Tier 1) and the `40k`-capped synthetic gauntl
 
 ---
 
-## 5. Reproducing Benchmarks
+## 5. Real-world OMP workload replay
+
+We replayed 29 OMP transcripts from December 20–26, 2026 (3,247 metered GPT requests, at least 20 per transcript). This is an offline comparison on real histories, not a live A/B trial. Each arm sees the same recorded actions and answers. The baseline uses OMP's 231,500-token threshold.
+
+| Strategy | Modeled cost | Savings vs baseline | Mean prompt | Peak prompt | Native compactions |
+|---|---:|---:|---:|---:|---:|
+| Native OMP | $322.85 | — | 95k | 231k | 8 |
+| Native, 100k threshold | $257.76 | 20.2% | 60k | 100k | 42 |
+| Legacy, 4.3% refetched | $374.73 | −16.1% | 106k | 231k | 2 |
+| pi-vctx, 4.3% refetched | $210.72 | 34.7% | 47k | 122k | 0 |
+| pi-vctx, 28% refetched | $240.16 | 25.6% | 47k | 122k | 0 |
+
+The nine sessions with at least 100 requests saved 38.4% at low retrieval and 29.4% at high retrieval. All nine cost less in both scenarios. The other 20 saved 14.2% and 4.9% in aggregate, but 11 cost more at high retrieval.
+
+**Pricing.** We estimate input and cache-read costs from request prices, a 5% cache-read price, provider output counts, 3.96 characters/token and unchanged message prefixes. We cap reuse on observed cold misses. Simulated compactions charge for 5,500 output tokens and leave a 31k summary. Each hypothetical retrieval adds a cached prompt, 430 output tokens and 800 result tokens. The two retrieval rates are sensitivity assumptions, not measured bounds. Ordinary completion costs are excluded.
+
+**Validation.** Replaying the engine indicated by each transcript's last checkpoint (native if absent), without extra hypothetical retrievals, yielded $331.41 vs $337.36 recorded input-side cost (−1.8%). The capsule subset was **13.6% low** and included only four sessions, one long. Aggregate agreement does not prove invoice savings, equivalent answers or equal task completion.
+
+## 6. Reproducing Benchmarks
 
 ```bash
+# Replay your own OMP histories; the aggregate JSON excludes paths, IDs and text.
+npm run bench:omp -- --report omp-replay.json
+
 # Tier 1: offline replay on synthetic traces
 npm run bench:tier1
 
@@ -71,5 +92,5 @@ npm run bench:tier1
 node bench/tier1-replay.ts --sessions ~/.pi/agent/sessions --limit 6 --min-turns 15 --min-tokens 40000 --no-synthetic
 
 # Tier 2: live paired compaction gauntlet (auto-detects model contextWindow)
-node bench/tier2-live-ab.ts --provider commandcode --model z-ai/glm-5.3-flash --thinking low --task compaction-gauntlet --runs 1 --context-budget 40000 --keep-recent 10000
+VCTX_ENGINE=legacy node bench/tier2-live-ab.ts --provider commandcode --model z-ai/glm-5.3-flash --thinking low --task compaction-gauntlet --runs 1 --context-budget 40000 --keep-recent 10000
 ```
