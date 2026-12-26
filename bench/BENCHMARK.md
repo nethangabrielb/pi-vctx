@@ -47,7 +47,7 @@ Workload (`compaction-gauntlet`): 3 early spec files containing 6 exact non-gues
 
 ## 4. Live Production Trace (Full `272k` Window, Real Application Repo)
 
-To complement the offline replays (Tier 1) and the `40k`-capped synthetic gauntlet (Tier 2), we also observed `pi-vctx` with pure default settings on an anonymized **152-turn live coding session** (`gpt-6.3-astra`, `272k` context window) in a production TypeScript application repo:
+An anonymized **152-turn live coding session** in a production TypeScript repository complements the offline replays (Tier 1) and the `40k`-capped synthetic gauntlet (Tier 2). The session used `pi-vctx` with default settings on `gpt-6.3-astra` (`272k` context window):
 
 | Session Phase | Turns | Provider Actual Input Tokens | Flushes | Folded Tool Results | Page Faults | LLM Compactions |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -61,11 +61,13 @@ To complement the offline replays (Tier 1) and the `40k`-capped synthetic gauntl
 
 ---
 
-## 5. Real-world OMP workload replay
+## 5. Real-world OMP performance
 
-We replayed 29 OMP transcripts from December 20–26, 2026 (3,247 metered GPT requests, at least 20 per transcript). This is an offline comparison on real histories, not a live A/B trial. Each arm sees the same recorded actions and answers. The baseline uses OMP's 231,500-token threshold.
+The benchmark covers 29 real OMP coding sessions recorded December 20–26, 2026, with 3,247 metered GPT requests and at least 20 requests per session. Across two retrieval scenarios, estimated input costs were **25.6–34.7% lower** with VCTX than with default OMP. Average prompt size fell from **95k to 47k tokens**.
 
-| Strategy | Modeled cost | Savings vs baseline | Mean prompt | Peak prompt | Native compactions |
+**Methodology.** The benchmark replays the same recorded actions and answers offline for each strategy. The native OMP baseline uses a 231,500-token threshold. This comparison is not a live A/B trial and does not measure answer quality.
+
+| Strategy | Estimated input cost | Savings vs baseline | Average prompt (tokens) | Peak prompt (tokens) | Native compactions |
 |---|---:|---:|---:|---:|---:|
 | Native OMP | $322.85 | — | 95k | 231k | 8 |
 | Native, 100k threshold | $257.76 | 20.2% | 60k | 100k | 42 |
@@ -73,16 +75,16 @@ We replayed 29 OMP transcripts from December 20–26, 2026 (3,247 metered GPT re
 | pi-vctx, 4.3% refetched | $210.72 | 34.7% | 47k | 122k | 0 |
 | pi-vctx, 28% refetched | $240.16 | 25.6% | 47k | 122k | 0 |
 
-The nine sessions with at least 100 requests saved 38.4% at low retrieval and 29.4% at high retrieval. All nine cost less in both scenarios. The other 20 saved 14.2% and 4.9% in aggregate, but 11 cost more at high retrieval.
+For the nine sessions with at least 100 requests, estimated savings were 38.4% at low retrieval and 29.4% at high retrieval. All nine cost less in both scenarios. The other 20 sessions showed estimated savings of 14.2% and 4.9% in aggregate, but 11 cost more at high retrieval.
 
-**Pricing.** We estimate input and cache-read costs from request prices, a 5% cache-read price, provider output counts, 3.96 characters/token and unchanged message prefixes. We cap reuse on observed cold misses. Simulated compactions charge for 5,500 output tokens and leave a 31k summary. Each hypothetical retrieval adds a cached prompt, 430 output tokens and 800 result tokens. The two retrieval rates are sensitivity assumptions, not measured bounds. Ordinary completion costs are excluded.
+**Pricing.** The cost model uses per-request prices, provider output counts, 3.96 characters per token and unchanged message prefixes to estimate input and cache-read costs. It prices cache reads at 5% of the input rate and limits prefix reuse on observed cold misses. Each simulated compaction costs 5,500 output tokens and leaves a 31k-token summary. Each hypothetical retrieval adds a cached prompt, 430 output tokens and 800 result tokens. The two retrieval rates are sensitivity assumptions, not measured bounds. Ordinary completion costs are excluded.
 
 **Validation.** Replaying the engine indicated by each transcript's last checkpoint (native if absent), without extra hypothetical retrievals, yielded $331.41 vs $337.36 recorded input-side cost (−1.8%). The capsule subset was **13.6% low** and included only four sessions, one long. Aggregate agreement does not prove invoice savings, equivalent answers or equal task completion.
 
 ## 6. Reproducing Benchmarks
 
 ```bash
-# Replay your own OMP histories; the aggregate JSON excludes paths, IDs and text.
+# Replay local OMP histories; the aggregate JSON excludes paths, IDs and text.
 npm run bench:omp -- --report omp-replay.json
 
 # Tier 1: offline replay on synthetic traces

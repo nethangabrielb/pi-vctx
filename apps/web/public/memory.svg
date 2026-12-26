@@ -1,45 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 560 490" fill="none">
-  <defs>
-    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#0d2239"/><stop offset=".58" stop-color="#10344b"/><stop offset="1" stop-color="#15658a"/>
-    </linearGradient>
-    <linearGradient id="rim"><stop stop-color="#3674b9"/><stop offset=".46" stop-color="#1396bd"/><stop offset=".5" stop-color="#8ffff9"/><stop offset=".54" stop-color="#10a2c7"/><stop offset="1" stop-color="#295eaa"/></linearGradient>
-    <pattern id="grid" width="40" height="20" patternUnits="userSpaceOnUse">
-      <path d="M0 0 40 20M40 0 0 20" stroke="#64c1ed" stroke-width=".65" opacity=".45"/>
-    </pattern>
-    <pattern id="pins" width="8" height="16" patternUnits="userSpaceOnUse"><path d="M2 0v16" stroke="#081f45" stroke-width="3"/></pattern>
-    <filter id="glow" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="9"/></filter>
-    <path id="page" d="M-200 0 0-100 200 0 0 100Z"/>
-    <path id="edge" d="M-200 0 0 100 200 0v14L0 114-200 14Z"/>
-    <g id="layer">
-      <use xlink:href="#edge" fill="url(#rim)" filter="url(#glow)"/>
-      <use xlink:href="#edge" fill="url(#rim)"/>
-      <use xlink:href="#edge" fill="url(#pins)" stroke="#59aff2"/>
-      <use xlink:href="#page" fill="url(#face)"/>
-      <use xlink:href="#page" fill="url(#grid)" stroke="#84f7ff" stroke-width="1.4"/>
-      <use xlink:href="#page" transform="scale(.95)" stroke="#51c4e6"/>
-      <use xlink:href="#page" transform="scale(.9)" stroke="#51c4e6" stroke-dasharray="2 4"/>
-      <path d="M-176 0 0 88 176 0" stroke="#5effff" stroke-width="4" filter="url(#glow)"/>
-    </g>
-  </defs>
-  <g transform="translate(265 150)">
-    <g stroke="#33749c" stroke-dasharray="3 6" opacity=".8">
-      <path d="M-200-50v280M0-124v430M200-50v280M-250-25l485 242M250-25l-485 242M-250 145 0 270l250-125"/>
-    </g>
-    <use xlink:href="#layer" y="170" opacity=".75"/>
-    <use xlink:href="#layer" y="85" opacity=".94"/>
-    <use xlink:href="#layer"/>
-    <use xlink:href="#page" transform="scale(.56)" stroke="#67dce8" fill="#072139"/>
-    <g fill="#77faf4" transform="matrix(1 .5 -1 .5 0 0)">
-      <path d="M-38-35h19L0 12 19-35h19L9 35H-9Z" filter="url(#glow)"/>
-      <path d="M-38-35h19L0 12 19-35h19L9 35H-9Z" fill="#aefff9"/>
-    </g>
-    <g stroke="#63e8ee"><path d="M114-57l38-42h102M173 116l33 25h48M-124 242l-34 40h-83"/></g>
-    <g fill="#83f7ef"><circle cx="114" cy="-57" r="3"/><circle cx="173" cy="116" r="3"/><circle cx="-124" cy="242" r="3"/></g>
-    <g font-family="monospace" font-size="12" fill="#b9edf6" letter-spacing="1.5">
-      <text x="254" y="-109" text-anchor="end">ACTIVE CONTEXT</text>
-      <text x="254" y="160" text-anchor="end">CAPSULES</text>
-      <text x="-241" y="302">LOCAL ARCHIVE</text>
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 556 148" fill="#081b30">
+  <path d="M0 4H47L74 101 101 4H114L75 144H41ZM120 4H132L93 144H81ZM138 4H150L111 144H99Z"/>
+  <path transform="translate(7)" d="M272 61H225C224 45 219 37 205 37C188 37 182 49 182 74S188 111 205 111C219 111 225 103 226 86H273C271 126 247 147 204 147C161 147 136 120 136 74C136 29 162 1 205 1C248 1 271 24 272 61Z"/>
+  <path transform="translate(22)" d="M263 4H388L407 42H352V144H304V42H263Z"/>
+  <path transform="translate(22)" d="M395 4H448L465 39 483 4H533L494 72 534 144H481L462 106 442 144H391L433 72Z"/>
 </svg>
