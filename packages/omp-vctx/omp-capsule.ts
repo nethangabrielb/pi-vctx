@@ -1,4 +1,4 @@
-import type { CallDescriber } from "./core/types.ts";
+import type { CallDescriber } from "../core/types.ts";
 
 const MAX_OPS = 6;
 const MAX_PATHS = 12;

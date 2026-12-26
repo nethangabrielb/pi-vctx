@@ -8,7 +8,7 @@ import {
   isLocalProvider,
   shouldFlushApi,
   shouldFlushLocal,
-} from "../src/core/gate.ts";
+} from "../packages/core/gate.ts";
 
 describe("Dual-mode break-even and local high-water gate", () => {
   const apiConfig = {

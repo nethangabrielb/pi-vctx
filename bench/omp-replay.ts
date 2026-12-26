@@ -15,8 +15,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { GenerationalEngine, VirtualContextEngine, type ContextEngine, type RuntimeContextInfo, type VctxMessageLike } from "../src/core/index.ts";
-import { describeOmpCall } from "../src/omp-capsule.ts";
+import { GenerationalEngine, VirtualContextEngine, type ContextEngine, type RuntimeContextInfo, type VctxMessageLike } from "../packages/core/index.ts";
+import { describeOmpCall } from "../packages/omp-vctx/omp-capsule.ts";
 
 // Regression over 1,554 consecutive requests (R2 = 0.988): results bill at 3.96 chars/token and
 // all output, hidden reasoning included, stays in the next prompt.

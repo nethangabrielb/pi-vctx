@@ -19,7 +19,7 @@ import {
   appendLineSafeNoFollow,
   sliceTextLines,
   VirtualContextStore,
-} from "../src/core/store.ts";
+} from "../packages/core/store.ts";
 
 describe("VirtualContextStore security, immutability, and bounds", () => {
   it("enforces 0o700 directory modes, 0o600 file modes, and write-once immutability by default", () => {

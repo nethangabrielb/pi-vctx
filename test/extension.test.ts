@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { VirtualContextStore } from "../src/core/store.ts";
-import * as presentation from "../src/omp-ui.ts";
+import { VirtualContextStore } from "../packages/core/store.ts";
+import * as presentation from "../packages/omp-vctx/omp-ui.ts";
 import piVctxExtension, {
   formatAutoFlushNotification,
   formatFlushReason,
   registerVctx,
-} from "../src/index.ts";
+} from "../packages/pi-vctx/index.ts";
 
 type EventHandler = (event: unknown, ctx: ExtensionContext) => unknown;
 type RegisteredTool = {

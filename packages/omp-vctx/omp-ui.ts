@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { EngineStats, MeterStats, ResolvedGateMode } from "./core/types.ts";
+import type { EngineStats, MeterStats, ResolvedGateMode } from "../core/types.ts";
+import type { StatusDetails } from "../runtime/index.ts";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const tokens = (count: number) => compact.format(count).toLowerCase();
@@ -31,17 +32,6 @@ export function statusLine(
 
 export function foldNotice(count: number, saved: number): string {
   return `◇ VCTX · ~${tokens(saved)} tokens saved · ${count} folded`;
-}
-
-interface StatusDetails {
-  stats: EngineStats;
-  meter?: MeterStats;
-  mode: ResolvedGateMode;
-  window: number;
-  minBatch: number;
-  readRatio: number;
-  writeRatio: number;
-  priceSource: string;
 }
 
 export function statusDetails(ctx: ExtensionContext, details: StatusDetails): string {

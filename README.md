@@ -1,10 +1,8 @@
-# pi-vctx
+# VCTX — Virtual memory for coding agents
 
 [![npm version](https://img.shields.io/npm/v/pi-vctx?style=flat-square&logo=npm&logoColor=white&color=CB3837)](https://www.npmjs.com/package/pi-vctx) [![Pi Catalog](https://img.shields.io/badge/Pi-Catalog-2563EB?style=flat-square)](https://pi.dev/packages/pi-vctx)
 
-![pi-vctx: Virtual memory for AI agents. Peak warm cache hit rate of 99.1% across six session replays.](https://raw.githubusercontent.com/nethangabrielb/pi-vctx/main/pi-vctx.png)
-
-Cache-safe Virtual Context Engine for `@earendil-works/pi-coding-agent` with a standalone, Pi-agnostic TypeScript core (`src/core/`).
+VCTX archives older turns locally without an extra model call. Retrieve the original output with `read_ref`. Available for [Pi](#installing-in-pi), [Oh My Pi](#installing-in-omp), and TypeScript through `pi-vctx/core`.
 
 **Upgrading?** Pi and OMP use capsules automatically on the next plugin load, including resumed sessions. No switch or new session is required. Old tool-result checkpoints no longer control projection; existing archived files remain readable by ID. The first projection can change the cached prefix.
 
@@ -37,8 +35,11 @@ Cache-safe Virtual Context Engine for `@earendil-works/pi-coding-agent` with a s
 ## Architecture
 
 ```text
-src/
-├── index.ts          # Thin Pi ExtensionAPI adapter (hooks, read_ref tool, /vctx command)
+apps/web/public/       # Static site and interactive context demo
+packages/
+├── pi-vctx/          # Pi entry point and npm distribution
+├── runtime/          # Shared session hooks and tool registration
+├── omp-vctx/         # OMP entry point, presentation and tool descriptions
 └── core/             # Zero Pi imports (reusable in proxies or other harnesses)
     ├── types.ts      # Core types, checkpoints, metrics, and structural message contracts
     ├── store.ts      # L3 atomic disk store + normalized artifact keys + L2 manifest
@@ -103,13 +104,24 @@ In `auto` mode, local providers (`llama.cpp`, `ollama`, `vllm`, `sglang`, `lmstu
 
 ## Development & Benchmarks
 
+Use Node.js 22.19+ and the pnpm version in `package.json`. The workspace root is private. `packages/pi-vctx` publishes `pi-vctx` and its `pi-vctx/core` export. OMP loads the native adapter from a tagged checkout without a separate Pi installation. The npm package also retains the OMP entry point for existing npm users.
+
 ```bash
-npm run typecheck
-npm test
-npm run build
-npm run bench:tier1
-npm run bench:omp -- --report omp-replay.json
+pnpm install --frozen-lockfile
+pnpm run typecheck
+pnpm test
+pnpm run pack:pi
+pnpm run check:web
+pnpm run check:release
+pnpm run bench:tier1
+pnpm run bench:omp --report omp-replay.json
 ```
+
+**Website:** Serve `apps/web/public` directly (e.g. `python3 -m http.server 4173 --bind 127.0.0.1 --directory apps/web/public`). Use that directory as the static publish root for `vctx.nethangabrielb.dev`; no build command is required.
+
+**Releases:** Set the same version in the root and both adapter manifests. After CI passes, tag the merged commit `vX.Y.Z`. Stable tags publish the verified `pi-vctx` tarball through npm trusted publishing (`nethangabrielb/vctx`, `release.yml`) and create the GitHub release. Prereleases skip npm and the stable catalog.
+
+**Marketplace:** After both stable releases are public, run `pnpm run marketplace:promote` from the release checkout with GitHub CLI authenticated. Submit the updated `.omp-plugin/marketplace.json` through a PR. Until that PR merges, OMP installs the previous stable version.
 
 ### OMP workload replay
 
@@ -159,16 +171,27 @@ To work from a checkout instead, link into Pi's global extensions directory so i
 
 ```bash
 mkdir -p ~/.pi/agent/extensions
-ln -sfn /path/to/pi-vctx ~/.pi/agent/extensions/pi-vctx
+ln -sfn /path/to/vctx ~/.pi/agent/extensions/pi-vctx
 ```
 
 Or test ad hoc without linking:
 
 ```bash
-pi -e /path/to/pi-vctx/src/index.ts
+pi -e /path/to/vctx/packages/pi-vctx/index.ts
 ```
 
 ---
+
+## Installing in OMP
+
+Use one installation method. If you already installed the npm plugin, keep using `omp plugin upgrade pi-vctx` or uninstall that copy before switching. Remove any manual extension link before installing from the marketplace.
+
+```bash
+omp plugin marketplace add nethangabrielb/vctx
+omp plugin install omp-vctx@vctx
+```
+
+Restart OMP and run `/vctx status`. To update, refresh the catalog with `omp plugin marketplace update vctx`, then run `omp plugin upgrade omp-vctx@vctx` and restart OMP. Updating Pi does not update OMP.
 
 ## Linking in OMP
 
@@ -176,7 +199,7 @@ Link this checkout into OMP's global extensions directory. A new OMP process loa
 
 ```bash
 mkdir -p ~/.omp/agent/extensions
-ln -s "$PWD" ~/.omp/agent/extensions/pi-vctx
+ln -s "$PWD" ~/.omp/agent/extensions/omp-vctx
 ```
 
 The OMP status line leads with estimated tokens saved. On wider terminals it also shows folded outputs, pins, and warm cache reuse when available. Reuse is token-weighted across the active branch, excluding the first response with reported prompt usage. Resuming restores totals without rewriting earlier metrics. Local mode omits reuse and pricing. Run `/vctx status` for the full breakdown.
@@ -187,12 +210,12 @@ Check `/vctx status` for the effective OMP threshold. Refs and metrics live unde
 
 ## Contributors
 
-Thanks to everyone who has helped improve pi-vctx:
+Thanks to everyone who has helped improve VCTX:
 
-- [@drg407](https://github.com/drg407): security audits and archive hardening ([#1](https://github.com/nethangabrielb/pi-vctx/issues/1), [#3](https://github.com/nethangabrielb/pi-vctx/issues/3), [#7](https://github.com/nethangabrielb/pi-vctx/issues/7))
-- [@aj3423](https://github.com/aj3423): reported the silent compaction fallback ([#8](https://github.com/nethangabrielb/pi-vctx/issues/8))
-- [@ahmetipkin](https://github.com/ahmetipkin): much smaller session files through incremental checkpoints ([#6](https://github.com/nethangabrielb/pi-vctx/pull/6))
-- [@kakkoyun](https://github.com/kakkoyun): private storage outside project folders and the `read_ref` guard ([#12](https://github.com/nethangabrielb/pi-vctx/pull/12))
+- [@drg407](https://github.com/drg407): security audits and archive hardening ([#1](https://github.com/nethangabrielb/vctx/issues/1), [#3](https://github.com/nethangabrielb/vctx/issues/3), [#7](https://github.com/nethangabrielb/vctx/issues/7))
+- [@aj3423](https://github.com/aj3423): reported the silent compaction fallback ([#8](https://github.com/nethangabrielb/vctx/issues/8))
+- [@ahmetipkin](https://github.com/ahmetipkin): much smaller session files through incremental checkpoints ([#6](https://github.com/nethangabrielb/vctx/pull/6))
+- [@kakkoyun](https://github.com/kakkoyun): private storage outside project folders and the `read_ref` guard ([#12](https://github.com/nethangabrielb/vctx/pull/12))
 
 ---
 

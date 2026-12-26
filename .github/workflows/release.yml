@@ -17,37 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: pnpm/action-setup@v4
 
-      - name: Install dependencies
-        run: npm install
-
-      - name: Typecheck, test, and build
-        run: npm run typecheck && npm test && npm run build
-
-      - name: Pack verified build
-        run: npm pack --ignore-scripts
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: npm-package
-          path: pi-vctx-*.tgz
-          if-no-files-found: error
-
-  release:
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Verify package.json version matches git tag
         env:
@@ -63,6 +36,37 @@ jobs:
           }
           console.log(`Verified package.json version ${pkg.version} matches tag ${process.env.CURRENT_TAG}.`);
           EOF
+
+      - name: Check the site and published marketplace pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm run check:web && pnpm run check:release --published
+
+      - name: Typecheck, test and pack the Pi distribution
+        run: pnpm run typecheck && pnpm test && pnpm run pack:pi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: pi-vctx-*.tgz
+          if-no-files-found: error
+
+  release:
+    needs: [verify, publish]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Generate categorized changelog and acknowledgments
         env:
@@ -207,10 +211,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_TAG: ${{ github.ref_name }}
-        run: gh release create "$CURRENT_TAG" --title "$CURRENT_TAG" --notes-file release-notes.md
+        run: |
+          options=()
+          if [[ "$CURRENT_TAG" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$CURRENT_TAG" --verify-tag --title "$CURRENT_TAG" --notes-file release-notes.md "${options[@]}"
 
   publish:
-    needs: release
+    needs: verify
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     permissions:

@@ -1,0 +1,18 @@
+{
+  "name": "vctx",
+  "owner": {
+    "name": "nethangabrielb"
+  },
+  "plugins": [
+    {
+      "name": "omp-vctx",
+      "version": "0.4.1",
+      "description": "Virtual memory for Oh My Pi. Archive older turns locally and retrieve original tool output with read_ref.",
+      "source": {
+        "source": "github",
+        "repo": "nethangabrielb/vctx",
+        "ref": "v0.4.1"
+      }
+    }
+  ]
+}

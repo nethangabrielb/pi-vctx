@@ -5,7 +5,7 @@ import {
   formatEmptyResultEnvelope,
   isSearchOrLookupTool,
   isSilentEmptyText,
-} from "../src/core/hsa.ts";
+} from "../packages/core/hsa.ts";
 
 describe("HSA empty-result tool-boundary hygiene", () => {
   it("classifies search/lookup tools and excludes mutating/shell/internal tools", () => {

@@ -1,6 +1,12 @@
 node_modules/
 dist/
 .pi/
+.claude/
+.brant/
+*.tgz
+/packages/pi-vctx/README.md
+/packages/pi-vctx/LICENSE
+/package-lock.json
 bench/results/
 *.tsbuildinfo
 .DS_Store

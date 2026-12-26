@@ -7,7 +7,7 @@ import {
   VirtualContextEngine,
   estimateMessagesTokens,
   type VctxMessageLike,
-} from "../src/core/index.ts";
+} from "../packages/core/index.ts";
 
 interface ReplayMessage extends VctxMessageLike {
   role: "user" | "assistant" | "toolResult";

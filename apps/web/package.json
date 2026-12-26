@@ -1,0 +1,5 @@
+{
+  "name": "@vctx/web",
+  "private": true,
+  "type": "module"
+}
