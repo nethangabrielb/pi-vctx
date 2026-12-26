@@ -51,7 +51,7 @@ packages/
     ├── checkpoint-log.ts # Saves engine state as one full checkpoint plus changes
     └── index.ts      # Standalone core barrel export
 bench/
-├── BENCHMARK.md      # OMP replay and historical Pi benchmarks
+├── BENCHMARK.md      # Real-world OMP performance and historical Pi benchmarks
 ├── omp-replay.ts     # Offline pricing of local OMP transcripts
 ├── fixtures.ts       # Isolated benchmark repos with objective node:test verifiers
 ├── tier1-replay.ts   # Offline own-cache replay (synthetic & anonymized Pi sessions)
@@ -77,13 +77,13 @@ bench/
 | `VCTX_MODE` | `auto` | Gate mode: `auto`, `api`, or `local` |
 | `VCTX_READ_REF_MAX_BYTES` | `32768` | Maximum UTF-8 bytes returned per `read_ref` call before paginating (`0` disables cap) |
 | `VCTX_STORAGE_ROOT` | `$PI_CODING_AGENT_DIR/vctx` (default `~/.pi/agent/vctx`; OMP defaults to its own agent dir) | Dedicated root directory for archived refs and metrics (`pi-vctx` enforces `0700` dirs and `0600` files). Existing sessions under `<cwd>/.pi/vctx/<sessionId>` resume automatically when no new store exists. Set `VCTX_STORAGE_ROOT=.pi/vctx` for project-local storage (and add `.pi/` to `.gitignore`). |
-| `VCTX_RETENTION_DAYS` | `7` | On `session_start`, remove session directories under `VCTX_STORAGE_ROOT` older than this that hold no archived output (`0` disables). Archived output is always kept so old sessions can resume; delete a session's directory yourself to free the space. |
+| `VCTX_RETENTION_DAYS` | `7` | On `session_start`, VCTX removes session directories under `VCTX_STORAGE_ROOT` older than this many days only if they contain no archived output (`0` disables cleanup). VCTX retains archived output so old sessions can resume. To reclaim that space, delete the session directory manually. |
 | `VCTX_HSA_EMPTY_WRAP` | `true` | Wrap silent empty non-error search results in explicit `EMPTY_RESULT` envelopes (`0`/`false` disables) |
 | `VCTX_INTERCEPT_COMPACT` | `true` | Intercept auto-compaction via `session_before_compact` (`0`/`false` disables) |
 
 In `auto` mode, local providers (`llama.cpp`, `ollama`, `vllm`, `sglang`, `lmstudio`, `basalt`, `localhost`, `127.0.0.1`, and zero-cost LAN/Tailscale endpoints such as `192.168.x.x`, `10.x.x.x`, `100.64.0.0/10`, `*.ts.net`) use the local fixed-KV high-water gate; hosted APIs (including paid corporate gateways on private IPs) use the break-even cache gate.
 
-> **Extension load order (`session_before_compact`):** Pi short-circuits remaining `session_before_compact` handlers when an extension returns `{ cancel: true }`. If you also use pre-compaction side-effect extensions (such as `memory-flush`), load `pi-vctx` **before** them so cancelled compactions do not trigger redundant handoffs, or set `VCTX_INTERCEPT_COMPACT=0` to let the other extension control compaction.
+> **Extension load order (`session_before_compact`):** Pi skips the remaining `session_before_compact` handlers when an extension returns `{ cancel: true }`. Load `pi-vctx` **before** extensions that run tasks ahead of compaction (such as `memory-flush`) to avoid redundant handoffs when VCTX cancels compaction. Alternatively, set `VCTX_INTERCEPT_COMPACT=0` to let the other extension control compaction.
 
 ---
 
@@ -123,9 +123,11 @@ pnpm run bench:omp --report omp-replay.json
 
 **Marketplace:** After both stable releases are public, run `pnpm run marketplace:promote` from the release checkout with GitHub CLI authenticated. Submit the updated `.omp-plugin/marketplace.json` through a PR. Until that PR merges, OMP installs the previous stable version.
 
-### OMP workload replay
+### Real-world OMP performance
 
-Across 29 real OMP transcripts (3,247 metered GPT requests), pi-vctx reduced modeled input-side costs by **25.6–34.7%** vs native OMP. Mean prompt size fell from 95k to 47k tokens, with zero simulated native compactions vs eight. The legacy engine cost 16.1% more than native. This estimates cost, not task quality or guaranteed savings. [Methodology and limitations](bench/BENCHMARK.md#5-real-world-omp-workload-replay)
+The benchmark covers 29 real OMP coding sessions with 3,247 metered GPT requests. In the offline comparison, average prompt size fell from **95k tokens with default OMP to 47k with VCTX**. Estimated input costs were **25.6–34.7% lower** with VCTX, depending on how often the agent retrieved archived output.
+
+The comparison showed zero simulated native compactions with VCTX versus eight with native OMP. The legacy engine cost an estimated 16.1% more than native OMP. Short sessions can cost more, and the comparison does not measure answer quality. [Methodology and limitations](bench/BENCHMARK.md#5-real-world-omp-performance)
 
 The following Pi results used the **legacy engine**, not capsules. [Historical scorecards](bench/BENCHMARK.md)
 
@@ -155,13 +157,13 @@ Stayed completely passive for 128 turns (`0` flushes), then fired **1 atomic bat
 pi install npm:pi-vctx
 ```
 
-To upgrade, use `pi update npm:pi-vctx`. Running `pi install` again stays on the minor version you first installed.
+To upgrade, run `pi update npm:pi-vctx`. Running `pi install` again keeps the originally installed minor version.
 
 ### When built-in compaction still runs
 
 `pi-vctx` delays built-in compaction but cannot always replace it. User messages, archived capsules and recent turns can eventually fill the window.
 
-When too little can be folded, `pi-vctx` lets Pi's built-in compaction run and says so. If compaction is slow on your model, run `/compact` yourself at a convenient moment.
+When folding cannot free enough space, `pi-vctx` reports the fallback and lets Pi run its built-in compaction. For models with slow compaction, run `/compact` during a pause in the session.
 
 ---
 
@@ -184,7 +186,7 @@ pi -e /path/to/vctx/packages/pi-vctx/index.ts
 
 ## Installing in OMP
 
-Use one installation method. If you already installed the npm plugin, keep using `omp plugin upgrade pi-vctx` or uninstall that copy before switching. Remove any manual extension link before installing from the marketplace.
+Use one installation method. For an existing npm installation, continue updating with `omp plugin upgrade pi-vctx` or uninstall the npm copy before switching. Remove any manual extension link before installing from the marketplace.
 
 ```bash
 omp plugin marketplace add nethangabrielb/vctx
@@ -204,7 +206,7 @@ ln -s "$PWD" ~/.omp/agent/extensions/omp-vctx
 
 The OMP status line leads with estimated tokens saved. On wider terminals it also shows folded outputs, pins, and warm cache reuse when available. Reuse is token-weighted across the active branch, excluding the first response with reported prompt usage. Resuming restores totals without rewriting earlier metrics. Local mode omits reuse and pricing. Run `/vctx status` for the full breakdown.
 
-Check `/vctx status` for the effective OMP threshold. Refs and metrics live under the active agent directory (normally `~/.omp/agent/vctx/`), not in each checkout. OMP keeps manual compaction, overflow retries and native fallback when folding cannot free enough space. Unless explicitly configured, speculative and idle compaction, superseded-read pruning and uneventful-result removal are off, and cache warming uses keepalive. These defaults apply in memory, not to your config file.
+Check `/vctx status` for the effective OMP threshold. Refs and metrics live under the active agent directory (normally `~/.omp/agent/vctx/`), not in each checkout. OMP keeps manual compaction, overflow retries and native fallback when folding cannot free enough space. Unless explicitly configured, speculative and idle compaction, superseded-read pruning and uneventful-result removal are off, and cache warming uses keepalive. OMP applies these defaults in memory without changing the configuration file.
 
 ---
 

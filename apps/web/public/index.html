@@ -15,108 +15,200 @@
   <script src="site.js" defer></script>
 </head>
 <body>
-  <header class="wrap">
-    <a class="brand" href="#"><img src="mark.svg" alt="" width="30" height="30">VCTX</a>
-    <nav aria-label="Main">
-      <a href="#demo">How it works</a>
-      <a href="#benchmarks">Benchmarks</a>
-      <a href="https://github.com/nethangabrielb/vctx#readme">Docs <span aria-hidden="true">↗</span></a>
-      <a href="https://github.com/nethangabrielb/vctx" class="source">GitHub <span aria-hidden="true">↗</span></a>
-    </nav>
-  </header>
   <main>
-    <section class="hero wrap" aria-labelledby="headline">
-      <div>
-        <p class="eyebrow">Virtual Context Engine</p>
-        <h1 id="headline">Virtual memory<br>for <em>coding agents.</em></h1>
-        <p class="intro">VCTX moves older turns to local storage so your agent can retrieve the original output when it needs it. No extra model call to summarize.</p>
-        <a class="proof" href="#benchmarks">
-          <strong>95k → 47k</strong>
-          <span>Mean prompt tokens<br>Offline replay · 29 OMP sessions ↘</span>
-        </a>
-        <div class="actions">
-          <a href="#pi" class="button primary">Pi extension <span aria-hidden="true">↓</span></a>
-          <a href="#omp" class="button primary">OMP plugin <span aria-hidden="true">↓</span></a>
-          <a href="#demo" class="link">Try the demo →</a>
-        </div>
-      </div>
-      <img class="stack" src="memory.svg" width="560" height="490" alt="Three memory layers: active context, compact capsules and a local archive.">
-    </section>
-    <section id="benchmarks" aria-labelledby="results">
-      <div class="wrap">
-        <div class="row">
-          <h2 id="results" class="label">Offline replay · 29 OMP sessions</h2>
-          <a class="link" href="https://github.com/nethangabrielb/vctx/blob/main/bench/BENCHMARK.md#5-real-world-omp-workload-replay">Methodology <span aria-hidden="true">↗</span></a>
-        </div>
-        <dl>
-          <div><dt>Modeled input cost reduction</dt><dd>25.6–34.7%</dd></div>
-          <div><dt>Mean prompt size, in tokens</dt><dd>95k → 47k</dd></div>
-          <div><dt>Metered requests replayed</dt><dd>3,247</dd></div>
-        </dl>
-        <p class="fine">Compared with native OMP on the same recorded work. Savings depend on retrieval frequency. Some shorter sessions cost more. Replay does not measure answer quality.</p>
-      </div>
-    </section>
-    <section id="demo" class="wrap split" aria-labelledby="how">
-      <div>
-        <p class="eyebrow">How it works</p>
-        <h2 id="how">A smaller prompt.<br>Still within reach.</h2>
-        <p>VCTX weighs the savings from a smaller prompt against the cost of rewriting cached context. On local models, it watches how full the window is.</p>
-        <p>When it’s time, VCTX replaces older turns with compact records called capsules. User messages and recent turns stay in place.</p>
-      </div>
-      <div class="panel" id="example">
-        <div class="row"><h3>Context window</h3><span class="label">Simulation</span></div>
-        <div aria-live="polite" aria-atomic="true">
-          <p class="usage"><strong id="used">92k</strong> / 100k tokens</p>
-          <meter min="0" max="100" value="92" aria-label="Context used, in thousands of tokens"></meter>
-          <p id="event">A test run and earlier file reads occupy 52k tokens. The agent is now working on a fix.</p>
-          <pre id="trace">$ npm test
-FAIL  parser.test.ts:42
-Expected 200, received 400</pre>
-        </div>
-        <button class="button" id="advance" hidden>Archive older turns →</button>
-        <noscript>Archiving these turns leaves a 2k capsule. The agent can retrieve the original failure with read_ref.</noscript>
-      </div>
-    </section>
-    <section id="install" class="wrap" aria-labelledby="start">
-      <p class="eyebrow">Get started</p>
-      <h2 id="start">Install VCTX</h2>
-      <p>Choose your agent. After installing, restart it and run <code>/vctx status</code> to check that VCTX loaded.</p>
-      <div class="guides">
-        <article id="pi">
-          <h3>Pi extension</h3>
-          <p>Install from npm with Pi’s package manager.</p>
-          <div class="command"><pre><code>pi install npm:pi-vctx</code></pre></div>
-          <details>
-            <summary>Update the Pi extension</summary>
-            <div class="command"><pre><code>pi update npm:pi-vctx</code></pre></div>
-          </details>
-          <a class="link" href="https://github.com/nethangabrielb/vctx#installing-in-pi">Pi installation and updates ↗</a>
-        </article>
-        <article id="omp">
-          <h3>Oh My Pi plugin</h3>
-          <p>Add the VCTX marketplace, then install the plugin. Remove any existing VCTX link or npm copy first.</p>
+    <div id="demo">
+      <div class="desk">
+        <section id="install" aria-labelledby="headline">
+          <h1 id="headline"><img src="memory.svg" width="556" height="148" alt="VCTX"></h1>
+          <p class="intro">Virtual context for Pi and Oh My Pi. VCTX archives older turns on disk. The agent can fetch the exact output with <a href="#commands"><code>read_ref</code></a>.</p>
+          <fieldset>
+            <legend>Install for</legend>
+            <label><input type="radio" name="agent" value="omp" checked>Oh My Pi</label>
+            <label><input type="radio" name="agent" value="pi">Pi</label>
+          </fieldset>
+          <article id="omp" aria-label="Oh My Pi installation">
           <div class="command"><pre><code>omp plugin marketplace add nethangabrielb/vctx &amp;&amp;
 omp plugin install omp-vctx@vctx</code></pre></div>
+          <p>Remove any old VCTX link or npm copy before installing. <a href="https://github.com/nethangabrielb/vctx#installing-in-omp">Setup notes ↗</a></p>
           <details>
             <summary>Update the marketplace plugin</summary>
             <div class="command"><pre><code>omp plugin marketplace update vctx &amp;&amp;
 omp plugin upgrade omp-vctx@vctx</code></pre></div>
           </details>
-          <a class="link" href="https://github.com/nethangabrielb/vctx#linking-in-omp">OMP settings and storage ↗</a>
-        </article>
+          </article>
+          <article id="pi" aria-label="Pi installation">
+          <div class="command"><pre><code>pi install npm:pi-vctx</code></pre></div>
+          <details>
+            <summary>Update the Pi extension</summary>
+            <div class="command"><pre><code>pi update npm:pi-vctx</code></pre></div>
+          </details>
+          <p><a href="https://github.com/nethangabrielb/vctx#installing-in-pi">Pi setup notes ↗</a></p>
+          </article>
+          <p class="verify">Restart the agent and run <a href="#commands">/vctx status</a>.</p>
+          <nav aria-label="Resources">
+            <a href="https://github.com/nethangabrielb/vctx">GitHub ↗</a>
+            <a href="https://github.com/nethangabrielb/vctx#readme">Docs ↗</a>
+            <a href="#benchmarks">Benchmarks ↓</a>
+          </nav>
+        </section>
+        <div class="press">
+          <button id="advance" aria-controls="example" disabled>
+          <svg viewBox="0 0 440 324" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+            <defs>
+              <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" stroke="none" fill="currentColor"/></pattern>
+              <pattern id="holes" width="16" height="18" patternUnits="userSpaceOnUse"><circle cx="8" cy="9" r="3.8" fill="currentColor" stroke="none"/></pattern>
+              <pattern id="hash" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 0v5" stroke-width="3"/></pattern>
+              <g id="fold">
+                <path d="M51 84l132-68 216 80v12l-132 68-216-80Z" fill="var(--paper)"/>
+                <path d="M267 164l132-68v12l-132 68Z" fill="var(--signal)"/>
+                <path d="M51 84l216 80v12L51 96Z" fill="var(--paper)"/>
+                <path d="M52 91l213 79m5 0 127-65M68 91v10m182 58v10" stroke-dasharray="3 2" stroke-width="1"/>
+                <path d="M267 164l132-68v12l-132 68Z" fill="url(#dots)"/>
+              </g>
+              <g id="bundle"><use href="#fold" y="33"/><use href="#fold" y="22"/><use href="#fold" y="11"/><use href="#fold"/></g>
+            </defs>
+            <path d="M16 216l166-72 237 88-160 84Z" fill="url(#dots)" stroke="none"/>
+            <use href="#fold" y="124"/>
+            <g class="pages">
+              <use href="#bundle" y="80"/><use href="#bundle" y="36"/>
+              <use href="#fold" y="25"/><use href="#fold" y="14"/>
+            </g>
+            <g class="sheet">
+              <use href="#fold" y="3"/>
+              <g transform="matrix(.9 .3333 -.795 .4096 183 19)">
+                <path d="M0 0h240v166H0Z" fill="var(--paper)"/>
+                <path d="M0 0h16v166H0ZM224 0h16v166h-16Z" fill="url(#holes)" stroke="none"/>
+                <path d="M17 0v166M223 0v166" stroke-dasharray="4 3"/>
+                <path d="M27 12h186v142H27Z" fill="var(--signal)"/>
+                <path d="M27 44h186M27 122h186"/>
+                <g stroke="none" fill="currentColor" font-family="monospace" font-weight="bold">
+                  <text x="36" y="34" font-size="17" id="ref-name">history</text>
+                  <path fill="url(#hash)" d="M137 20h65v16h-65Z"/>
+                  <text x="35" y="101" font-size="48" letter-spacing="-3" id="ref-size">52k</text>
+                  <text x="36" y="144" font-size="14" letter-spacing="2" id="ref-type">OLDER TURNS</text>
+                </g>
+                <path d="M147 62h17l10 34 10-34h5l-14 46h-13Zm45 0h4l-14 46h-4Zm7 0h4l-14 46h-4Z" fill="currentColor" stroke="none"/>
+              </g>
+            </g>
+            <g class="stowed" stroke="none" fill="currentColor" font-family="monospace" font-size="14">
+              <path d="M57 51h326M57 45v12m326-12v12" stroke="currentColor" stroke-dasharray="3 3"/>
+              <text x="220" y="36" text-anchor="middle">gen_001 / 2k capsule</text>
+              <text x="220" y="85" text-anchor="middle" id="ref-action">52k → 2k in the prompt</text>
+            </g>
+          </svg>
+            <span id="action">Archive older turns →</span>
+          </button>
+          <noscript>VCTX can replace these turns with a 2k capsule and retrieve the original test output later.</noscript>
+        </div>
       </div>
-      <details>
-        <summary>What stays on disk?</summary>
-        <p>Archived turns can contain source code and tool output. VCTX keeps those files locally so resumed sessions can retrieve them. They do not expire automatically. Deleting a session’s archive breaks its references. See <a href="https://github.com/nethangabrielb/vctx#configuration">storage and retention settings</a>.</p>
-      </details>
-      <details>
-        <summary>Does this replace native compaction?</summary>
-        <p>No. User messages, capsules and recent turns can still fill the window. Pi and OMP retain native compaction as a fallback when VCTX can’t free enough space.</p>
-      </details>
+      <section class="tape-panel" aria-labelledby="tape-title">
+        <div class="tape-heading">
+          <h2 id="tape-title">Session tape</h2>
+          <span class="label">Simulation</span>
+          <p class="counter" aria-live="polite" aria-atomic="true"><strong id="used">92k</strong> / 100k tokens</p>
+        </div>
+        <div class="ruler" aria-hidden="true">
+          <span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>60</span><span>70</span><span>80</span><span>90</span><span>100k</span>
+        </div>
+        <div class="tape" aria-hidden="true"><div class="history"></div><div class="current"></div><div class="recall"></div></div>
+        <ul class="key">
+          <li class="older" id="history">Older turns · 52k</li>
+          <li class="active">Active work · 40k</li>
+          <li class="restored" hidden>Retrieved · 1k</li>
+          <li id="free">Free · 8k</li>
+        </ul>
+        <div id="example">
+          <div aria-live="polite" aria-atomic="true">
+            <h3><span id="frame">01 / 03</span> <span id="stage">Original prompt</span></h3>
+            <p id="event">File reads and a failed test take up 52k tokens. The agent is already working on a fix.</p>
+          </div>
+          <pre id="trace">$ npm test
+FAIL  parser.test.ts:42
+Expected 200, received 400</pre>
+        </div>
+      </section>
+    </div>
+    <section class="entry" id="commands" aria-labelledby="command-title">
+      <h2 id="command-title">Commands</h2>
+      <div>
+        <dl class="commands">
+          <div><dt>/vctx status</dt><dd>Check the context window, cache hits and archive counts.</dd></div>
+          <div><dt>/vctx manifest</dt><dd>Inspect the session’s archive ledger.</dd></div>
+          <div><dt>/vctx flush</dt><dd>Archive eligible turns now. Recent turns stay in the prompt.</dd></div>
+        </dl>
+        <p>To recover a result, ask the agent to call <code>read_ref({ id: "obs_042" })</code> with the result’s ID. Use a <code>gen_</code> ID for a whole capsule.</p>
+      </div>
+    </section>
+    <section id="benchmarks" class="entry" aria-labelledby="results">
+      <div>
+        <h2 id="results">Real-world performance</h2>
+        <p>Across 29 real OMP sessions and 3,247 requests, VCTX cut estimated input costs by <strong>25.6–34.7%</strong> versus native OMP at its default threshold.</p>
+        <a class="method" href="https://github.com/nethangabrielb/vctx/blob/main/bench/BENCHMARK.md#5-real-world-omp-performance">Full benchmark report <span aria-hidden="true">↗</span></a>
+      </div>
+      <div>
+        <table class="comparison">
+          <caption>Prompt sizes and compaction thresholds are in tokens. VCTX keeps OMP’s default threshold as a fallback.</caption>
+          <colgroup><col span="3"><col class="vctx"></colgroup>
+          <thead>
+            <tr><th scope="col">Metric</th><th scope="col">Native OMP</th><th scope="col">Aggressive OMP</th><th scope="col">VCTX</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Compaction threshold</th><td>231.5k</td><td>100k</td><td>231.5k</td></tr>
+            <tr><th scope="row">Est. input cost</th><td>$322.85</td><td>$257.76</td><td>$210.72–<wbr>$240.16</td></tr>
+            <tr><th scope="row">Savings vs. default</th><td>—</td><td>20.2%</td><td>25.6–<wbr>34.7%</td></tr>
+            <tr><th scope="row">Avg. prompt</th><td>95k</td><td>60k</td><td>47k</td></tr>
+            <tr><th scope="row">Peak prompt</th><td>231k</td><td>100k</td><td>122k</td></tr>
+            <tr><th scope="row">Native compactions</th><td>8</td><td>42</td><td>0</td></tr>
+          </tbody>
+        </table>
+        <p>VCTX cut the average prompt roughly in half and saved an estimated <strong>$82.69–$112.13</strong> compared with default OMP. It archived older turns without triggering a native compaction.</p>
+        <p>Aggressive OMP kept peak prompts smaller than VCTX did, but triggered 42 native compactions. VCTX still cost an estimated <strong>$17.60–$47.04 less</strong>.</p>
+        <h3>Where the savings came from</h3>
+        <p>VCTX cost less than default OMP in all 9 sessions with at least 100 requests. Estimated savings across those sessions were <strong>29.4–38.4%</strong>. When the agent retrieved archived results more often, 11 of the 20 shorter sessions cost more than default OMP.</p>
+        <p class="note">The benchmark replays the same recorded actions and answers offline for each configuration. It estimates input costs, not answer quality or actual savings on a live bill.</p>
+        <details>
+          <summary>Methodology: why does VCTX have a cost range?</summary>
+          <p>Retrieving archived output adds to the input cost. The two estimates assume the agent retrieves either 4.3% or 28% of archived results. Neither rate is a VCTX setting or a measured retrieval rate.</p>
+          <table>
+            <caption>Estimated VCTX costs and savings against default OMP</caption>
+            <thead><tr><th scope="col">Assumed retrieval rate</th><th scope="col">4.3%</th><th scope="col">28%</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Est. input cost</th><td>$210.72</td><td>$240.16</td></tr>
+              <tr><th scope="row">Savings · all 29 sessions</th><td>34.7%</td><td>25.6%</td></tr>
+              <tr><th scope="row">100+ requests · 9 sessions</th><td>38.4%</td><td>29.4%</td></tr>
+              <tr><th scope="row">20–99 requests · 20 sessions</th><td>14.2%</td><td>4.9%</td></tr>
+            </tbody>
+          </table>
+          <p>Estimates include input and cache reads, compaction summaries and retrieval calls. They exclude ordinary answer generation.</p>
+        </details>
+        <details>
+          <summary>How close were the estimates to recorded costs?</summary>
+          <p>A separate check used each session’s recorded configuration without adding hypothetical retrievals. The model estimated <strong>$331.41 in total, 1.8% below the recorded $337.36</strong>. For the four sessions that used VCTX capsules, the estimate was 13.6% low. Only one of those four sessions was long.</p>
+          <p>The 29 sessions ran December 20–26, 2026, with at least 20 metered GPT requests each.</p>
+        </details>
+      </div>
+    </section>
+    <section class="entry" aria-labelledby="notes">
+      <h2 id="notes">Field notes</h2>
+      <div>
+        <details>
+          <summary>When does VCTX archive a turn?</summary>
+          <p>VCTX weighs the savings from a smaller prompt against the cost of rewriting cached context. On local models, it watches how full the window is.</p>
+          <p>When it’s time, VCTX replaces older turns with compact records called capsules. User messages and recent turns stay in place.</p>
+        </details>
+        <details>
+          <summary>What stays on disk?</summary>
+          <p>Archived turns can contain source code and tool output. VCTX keeps those files locally so resumed sessions can retrieve them. They do not expire automatically. Deleting a session’s archive breaks its references. See <a href="https://github.com/nethangabrielb/vctx#configuration">storage and retention settings</a>.</p>
+        </details>
+        <details>
+          <summary>Does this replace native compaction?</summary>
+          <p>No. User messages, capsules and recent turns can still fill the window. Pi and OMP retain native compaction as a fallback when VCTX can’t free enough space.</p>
+        </details>
+      </div>
     </section>
   </main>
-  <footer class="wrap">
-    <a class="brand" href="#"><img src="mark.svg" alt="" width="22" height="22">VCTX</a>
+  <footer>
+    <a href="#install">↑ Install</a>
     <a href="https://github.com/nethangabrielb/vctx/issues">Report an issue ↗</a>
     <a href="https://github.com/nethangabrielb/vctx/blob/main/LICENSE">MIT license ↗</a>
   </footer>
